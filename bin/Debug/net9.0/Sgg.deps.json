@@ -6,15 +6,15 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v9.0": {
-      "Sgg/1.0.0": {
+      "skgo/1.0.0": {
         "dependencies": {
-          "MonoGame.Framework.DesktopGL": "3.8.5"
+          "MonoGame.Framework.DesktopGL": "3.8.6.1"
         },
         "runtime": {
-          "Sgg.dll": {}
+          "skgo.dll": {}
         }
       },
-      "MonoGame.Framework.DesktopGL/3.8.5": {
+      "MonoGame.Framework.DesktopGL/3.8.6.1": {
         "dependencies": {
           "MonoGame.Library.OpenAL": "1.24.3.4",
           "MonoGame.Library.SDL": "2.32.10.2",
@@ -22,8 +22,8 @@
         },
         "runtime": {
           "lib/net8.0/MonoGame.Framework.dll": {
-            "assemblyVersion": "3.8.5.0",
-            "fileVersion": "3.8.5.0"
+            "assemblyVersion": "3.8.6.1",
+            "fileVersion": "3.8.6.1"
           }
         }
       },
@@ -131,17 +131,17 @@
     }
   },
   "libraries": {
-    "Sgg/1.0.0": {
+    "skgo/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""
     },
-    "MonoGame.Framework.DesktopGL/3.8.5": {
+    "MonoGame.Framework.DesktopGL/3.8.6.1": {
       "type": "package",
       "serviceable": true,
-      "sha512": "sha512-oG5Thkic4i/6kX3OWtq2p6DEATflP71yM0p/1ymIoFaIp1xNFOqAd4jW2D9GIQLIMT6mn5RmJknYPqJnOQbi5w==",
-      "path": "monogame.framework.desktopgl/3.8.5",
-      "hashPath": "monogame.framework.desktopgl.3.8.5.nupkg.sha512"
+      "sha512": "sha512-jhwekPAUveWBg+qq1hMco0Hc/HKjm65ebEFJAa4BOWVhFEhmQABH0Pmza+/FcVa1PyKo0l0/GLJYPD5Ku+V63A==",
+      "path": "monogame.framework.desktopgl/3.8.6.1",
+      "hashPath": "monogame.framework.desktopgl.3.8.6.1.nupkg.sha512"
     },
     "MonoGame.Library.OpenAL/1.24.3.4": {
       "type": "package",

@@ -1,2 +1,2 @@
-﻿using var game = new Sgg.Game1();
+﻿using var game = new skgo.Game1();
 game.Run();

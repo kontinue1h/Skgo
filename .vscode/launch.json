@@ -4,11 +4,12 @@
     // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
+    
       {
-        "name": "C#: Sgg Debug",
+        "name": "C#: skgo Debug",
         "type": "dotnet",
         "request": "launch",
-        "projectPath": "${workspaceFolder}/Sgg.csproj"
+        "projectPath": "${workspaceFolder}/Skgo.csproj"
       }
     ],
   }

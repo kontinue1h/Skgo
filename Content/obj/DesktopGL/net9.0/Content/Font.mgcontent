@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PipelineBuildEvent xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-  <SourceFile>/home/a/Sgg/Content/Font.spritefont</SourceFile>
-  <SourceTime>2026-07-25T21:03:10.4175239-05:00</SourceTime>
-  <DestFile>/home/a/Sgg/Content/bin/DesktopGL/Content/Font.xnb</DestFile>
-  <DestTime>2026-07-25T21:03:41.1794046-05:00</DestTime>
+  <SourceFile>/home/a/skgo/Content/Font.spritefont</SourceFile>
+  <SourceTime>2026-12-21T14:35:59.9822753-06:00</SourceTime>
+  <DestFile>/home/a/skgo/Content/bin/DesktopGL/Content/Font.xnb</DestFile>
+  <DestTime>2026-12-21T14:36:02.6065073-06:00</DestTime>
   <Importer>FontDescriptionImporter</Importer>
   <ImporterTime>2026-07-15T11:21:24-05:00</ImporterTime>
   <Processor>FontDescriptionProcessor</Processor>

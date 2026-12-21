@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "/home/a/Sgg/Sgg.csproj": {}
+    "/home/a/skgo/skgo.csproj": {}
   },
   "projects": {
-    "/home/a/Sgg/Sgg.csproj": {
+    "/home/a/skgo/skgo.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "/home/a/Sgg/Sgg.csproj",
-        "projectName": "Sgg",
-        "projectPath": "/home/a/Sgg/Sgg.csproj",
+        "projectUniqueName": "/home/a/skgo/skgo.csproj",
+        "projectName": "skgo",
+        "projectPath": "/home/a/skgo/skgo.csproj",
         "packagesPath": "/home/a/.nuget/packages/",
-        "outputPath": "/home/a/Sgg/obj/",
+        "outputPath": "/home/a/skgo/obj/",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "/home/a/.nuget/NuGet/NuGet.Config"
@@ -20,11 +20,11 @@
           "net9.0"
         ],
         "sources": {
-          "/usr/lib64/dotnet/library-packs": {},
           "https://api.nuget.org/v3/index.json": {}
         },
         "frameworks": {
           "net9.0": {
+            "framework": "net9.0",
             "targetAlias": "net9.0",
             "projectReferences": {}
           }
@@ -39,10 +39,11 @@
           "auditLevel": "low",
           "auditMode": "direct"
         },
-        "SdkAnalysisLevel": "10.0.100"
+        "SdkAnalysisLevel": "10.0.400"
       },
       "frameworks": {
         "net9.0": {
+          "framework": "net9.0",
           "targetAlias": "net9.0",
           "dependencies": {
             "MonoGame.Content.Builder.Task": {
@@ -67,8 +68,16 @@
           "warn": true,
           "downloadDependencies": [
             {
+              "name": "Microsoft.AspNetCore.App.Ref",
+              "version": "[9.0.23, 9.0.23]"
+            },
+            {
               "name": "Microsoft.NETCore.App.Host.linux-x64",
-              "version": "[9.0.17, 9.0.17]"
+              "version": "[9.0.23, 9.0.23]"
+            },
+            {
+              "name": "Microsoft.NETCore.App.Ref",
+              "version": "[9.0.23, 9.0.23]"
             }
           ],
           "frameworkReferences": {
@@ -76,7 +85,7 @@
               "privateAssets": "all"
             }
           },
-          "runtimeIdentifierGraphPath": "/usr/lib64/dotnet/sdk/10.0.109/PortableRuntimeIdentifierGraph.json"
+          "runtimeIdentifierGraphPath": "/home/a/.local/share/dotnetup/dotnet/sdk/10.0.405/PortableRuntimeIdentifierGraph.json"
         }
       }
     }

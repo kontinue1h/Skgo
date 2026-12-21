@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <PipelineBuildEvent xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema">
-  <SourceFile>/home/a/Sgg/Content/pixel.png</SourceFile>
-  <SourceTime>2026-07-21T20:26:35.1553265-05:00</SourceTime>
-  <DestFile>/home/a/Sgg/Content/bin/DesktopGL/Content/pixel.xnb</DestFile>
-  <DestTime>2026-07-21T20:26:50.6913695-05:00</DestTime>
+  <SourceFile>/home/a/skgo/Content/pixel.png</SourceFile>
+  <SourceTime>2026-07-26T13:25:04.4920068-05:00</SourceTime>
+  <DestFile>/home/a/skgo/Content/bin/DesktopGL/Content/pixel.xnb</DestFile>
+  <DestTime>2026-12-21T14:30:58.2150706-06:00</DestTime>
   <Importer>TextureImporter</Importer>
   <ImporterTime>2026-07-15T11:21:24-05:00</ImporterTime>
   <Processor>TextureProcessor</Processor>

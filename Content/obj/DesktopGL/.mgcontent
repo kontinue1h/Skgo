@@ -4,8 +4,8 @@
   <Platform>DesktopGL</Platform>
   <Config />
   <SourceFiles>
-    <File>/home/a/Sgg/Content/Font.spritefont</File>
-    <File>/home/a/Sgg/Content/pixel.png</File>
+    <File>/home/a/skgo/Content/Font.spritefont</File>
+    <File>/home/a/skgo/Content/pixel.png</File>
   </SourceFiles>
   <DestFiles>
     <File xsi:nil="true" />
