@@ -91,6 +91,8 @@ Not built yet:
   as a serious opponent: it approaches, attacks, charges, guards, backs off and grabs at random,
   and usually guards when it sees a charge. In a grapple it holds random buttons, as a stand-in
   until the minigame is prototyped.
+- **Hitstun tremor is only drawn.** A character in hitstun shakes, but the offset is worked out
+  while drawing and never touches `Position`. The crosshair stays still to mark the real position.
 - **Character states are plain data.** A `Character` stores which state it is in and for how
   many frames. What states do is in static functions in `CharacterStates`, and their timings
   are in the config. Don't make state objects, or store anything that can be worked out (such

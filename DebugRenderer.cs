@@ -7,6 +7,10 @@ namespace skgo;
 /// <summary>Pixel-by-pixel debug shapes drawn with a 1x1 texture.</summary>
 public sealed class DebugRenderer
 {
+    /// <summary>How far a character shakes to each side when first hit.</summary>
+    private const float TremorPixels = 5f;
+    private const int TremorFramesPerSide = 2;
+
     private readonly Texture2D _pixel;
 
     public DebugRenderer(Texture2D pixel)
@@ -37,13 +41,25 @@ public sealed class DebugRenderer
         spriteBatch.Draw(_pixel, new Rectangle(x, (int)attacker.Position.Y - height * 3 / 4, reach, height / 4), color);
     }
 
-    public void DrawCharacter(SpriteBatch spriteBatch,  in Character character, CharacterConfig config, Color color)
+    /// <summary>
+    /// Sideways offset in pixels that shakes a character in hitstun, fading out as it ends.
+    /// Drawing only: worked out from the state, and never fed back into it.
+    /// </summary>
+    public static int HitstunTremor(in Character character, AttackConfig attack)
+    {
+        if (character.State != CharacterState.Hitstun) return 0;
+        float remaining = 1f - (float)character.StateFrame / attack.HitstunFrames;
+        int side = character.StateFrame / TremorFramesPerSide % 2 == 0 ? 1 : -1;
+        return side * (int)MathF.Ceiling(TremorPixels * remaining);
+    }
+
+    public void DrawCharacter(SpriteBatch spriteBatch,  in Character character, CharacterConfig config, Color color, int tremor = 0)
     { 
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/2)), (int)(character.Position.Y - config.Height), (int)(config.Width), (int)(config.Height)), color);
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/2)) + tremor, (int)(character.Position.Y - config.Height)+tremor, (int)(config.Width), (int)(config.Height)), color);
         
-        //Draw crosshair
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/2)), (int)(character.Position.Y), (int)(config.Width), 1), Color.White);
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X), (int)(character.Position.Y - config.Height/2), 1, (int)(config.Height)), Color.White);
+        //Draw crosshair. It ignores the tremor, so it always marks the real position.
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/4)), (int)(character.Position.Y), (int)(config.Width/2), 1), Color.White);
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X), (int)(character.Position.Y - config.Height/4), 1, (int)(config.Height/2)), Color.White);
         
     } 
 }
