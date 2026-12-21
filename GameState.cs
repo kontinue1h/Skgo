@@ -1,0 +1,88 @@
+using System;
+using FixedMathSharp;
+using skgo.Mathematics;
+
+namespace skgo;
+
+/// <summary>The buttons one player holds during a frame. Directions are relative to the opponent.</summary>
+[Flags]
+public enum Buttons : byte
+{
+    None = 0,
+    Toward = 1 << 0,
+    Away = 1 << 1,
+    Attack = 1 << 2,
+    Guard = 1 << 3,
+    Grab = 1 << 4,
+}
+
+/// <summary>What a character is doing. The behaviour is in <see cref="CharacterStates"/>.</summary>
+public enum CharacterState : byte
+{
+    Idle,
+    Walk,
+    Attack,
+    Hitstun,
+    Guard,
+    /// <summary>Held in guard after blocking an attack.</summary>
+    GuardStun,
+    /// <summary>Reaching for a grab. Becomes <see cref="Grappling"/> if it connects.</summary>
+    Grab,
+    /// <summary>Holding the opponent, who is <see cref="Grappled"/>.</summary>
+    Grappling,
+    /// <summary>Held by the opponent, who is <see cref="Grappling"/>.</summary>
+    Grappled,
+}
+
+/// <summary>
+/// One character's data. A struct, so copying a <see cref="GameState"/> copies it too. Don't
+/// store anything that can be worked out from these fields and the config.
+/// </summary>
+public struct Character
+{
+    /// <summary>Bottom centre of the character's rectangle (its feet).</summary>
+    public FixVector2 Position;
+
+    public CharacterState State;
+    /// <summary>Frames since the state was entered; 0 on the frame it was.</summary>
+    public int StateFrame;
+
+    /// <summary>Buttons held on the latest frame, used to tell new presses from held ones.</summary>
+    public Buttons Input;
+
+    /// <summary>Extra pixels every hit sends this character. Builds up over a round.</summary>
+    public Fixed64 Knockback;
+
+    /// <summary>Total pixels the latest hit slides this character.</summary>
+    public Fixed64 HitDistance;
+
+    /// <summary>The current attack has already landed, so it can't land again.</summary>
+    public bool AttackHasHit;
+}
+
+public enum RoundResult : byte
+{
+    /// <summary>The round is still being played.</summary>
+    None,
+    P1Wins,
+    P2Wins,
+    Draw,
+}
+
+/// <summary>
+/// Everything that changes during a match, as a plain value: assigning it takes a complete snapshot.
+/// Values that stay fixed for the whole match belong in <see cref="GameConfig"/> instead.
+/// Keep it a plain value: no classes, arrays or other references in here or in its fields.
+/// </summary>
+public struct GameState
+{
+    /// <summary>Counts every step, including pauses; never resets between rounds.</summary>
+    public int Frame;
+
+    public RoundResult Result;
+    /// <summary>Frames left before the next round starts, once <see cref="Result"/> is set.</summary>
+    public int PauseFrames;
+
+    public Character P1;
+    public Character P2;
+}

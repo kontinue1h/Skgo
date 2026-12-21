@@ -1,0 +1,201 @@
+#nullable enable
+using System;
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using FixedMathSharp;
+using skgo.Mathematics;
+
+namespace skgo;
+
+/// <summary>
+/// The values a match is played with, read from JSON. Immutable, and kept out of
+/// <see cref="GameState"/>: it never changes during a match, so it needn't be saved or rolled
+/// back. Both sides of a netplay match must use the same config.
+/// </summary>
+public sealed record GameConfig
+{
+    public required ArenaConfig Arena { get; init; }
+    public required CharacterConfig Character { get; init; }
+    public required AttackConfig Attack { get; init; }
+    public required GuardConfig Guard { get; init; }
+    public required GrabConfig Grab { get; init; }
+    public required RoundConfig Round { get; init; }
+
+    /// <summary>Keeps the arithmetic on frame counts well clear of overflow.</summary>
+    private const int MaxFrames = 10_000;
+
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        // Report misspelt, repeated and null fields instead of ignoring them.
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        RespectNullableAnnotations = true,
+        Converters = { new Fixed64Converter() },
+    };
+
+    /// <exception cref="InvalidDataException">The file has a mistake; the message says what and where.</exception>
+    public static GameConfig Load(string path)
+    {
+        try
+        {
+            return Parse(File.ReadAllText(path));
+        }
+        catch (InvalidDataException e)
+        {
+            throw new InvalidDataException($"{path}: {e.Message}", e);
+        }
+    }
+
+    /// <exception cref="InvalidDataException">The JSON has a mistake; the message says what and where.</exception>
+    public static GameConfig Parse(string json)
+    {
+        GameConfig config;
+        try
+        {
+            config = JsonSerializer.Deserialize<GameConfig>(json, Options)
+                ?? throw new InvalidDataException("the config is null");
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidDataException(e.Message, e);
+        }
+        config.Validate();
+        return config;
+    }
+
+    private void Validate()
+    {
+        Require(Character.Width > Fixed64.Zero, "character.width must be more than 0");
+        Require(Character.Height > Fixed64.Zero, "character.height must be more than 0");
+        Require(Character.WalkSpeed >= Fixed64.Zero, "character.walkSpeed can't be negative");
+        Require(Attack.StartupFrames is >= 0 and <= MaxFrames, "attack.startupFrames must be 0 to 10000");
+        Require(Attack.ActiveFrames is >= 1 and <= MaxFrames, "attack.activeFrames must be 1 to 10000");
+        Require(Attack.RecoveryFrames is >= 0 and <= MaxFrames, "attack.recoveryFrames must be 0 to 10000");
+        Require(Attack.Reach >= Fixed64.Zero, "attack.reach can't be negative");
+        Require(Attack.HitstunFrames is >= 2 and <= MaxFrames, "attack.hitstunFrames must be 2 to 10000");
+        Require(Attack.Knockback >= Fixed64.Zero, "attack.knockback can't be negative");
+        Require(Attack.KnockbackGain >= Fixed64.Zero, "attack.knockbackGain can't be negative");
+        Require(Guard.StunFrames is >= 2 and <= MaxFrames, "guard.stunFrames must be 2 to 10000");
+        Require(Guard.Push >= Fixed64.Zero, "guard.push can't be negative");
+        Require(Grab.StartupFrames is >= 0 and <= MaxFrames, "grab.startupFrames must be 0 to 10000");
+        Require(Grab.ActiveFrames is >= 1 and <= MaxFrames, "grab.activeFrames must be 1 to 10000");
+        Require(Grab.RecoveryFrames is >= 0 and <= MaxFrames, "grab.recoveryFrames must be 0 to 10000");
+        Require(Grab.Reach >= Fixed64.Zero, "grab.reach can't be negative");
+        Require(Grab.GrappleFrames is >= 1 and <= MaxFrames, "grab.grappleFrames must be 1 to 10000");
+        Require(Grab.ThrowDistance >= Fixed64.Zero, "grab.throwDistance can't be negative");
+        Require(Grab.KnockbackGain >= Fixed64.Zero, "grab.knockbackGain can't be negative");
+        Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
+        Require(Round.StartDistance >= Character.Width,
+            "round.startDistance must be at least character.width, or the characters start overlapping");
+        Require(Arena.Width - Character.Width >= Round.StartDistance,
+            "arena.width must be at least round.startDistance + character.width, so both characters fit");
+    }
+
+    private static void Require(bool ok, string message)
+    {
+        if (!ok) throw new InvalidDataException(message);
+    }
+
+    /// <summary>Converts through decimal, never float, so every machine gets exactly the same value.</summary>
+    private sealed class Fixed64Converter : JsonConverter<Fixed64>
+    {
+        private const decimal RawPerUnit = 4294967296m; // 2^32: Fixed64 has 32 fractional bits
+
+        public override Fixed64 Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+        {
+            if (reader.TokenType != JsonTokenType.Number || !reader.TryGetDecimal(out decimal value))
+                throw new JsonException("Expected a number.");
+            // Well inside Fixed64's range, so sums of config values can't overflow.
+            if (Math.Abs(value) > 1_000_000m)
+                throw new JsonException("Numbers can't be larger than 1000000.");
+            return Fixed64.FromRaw((long)decimal.Round(value * RawPerUnit));
+        }
+
+        public override void Write(Utf8JsonWriter writer, Fixed64 value, JsonSerializerOptions options) =>
+            writer.WriteNumberValue(value.m_rawValue / RawPerUnit);
+    }
+}
+
+/// <summary>The stage: a flat floor at Y = 0, centred on X = 0.</summary>
+public sealed record ArenaConfig
+{
+    public required Fixed64 Width { get; init; }
+
+    [JsonIgnore] public Fixed64 Left => -Right;
+    [JsonIgnore] public Fixed64 Right => Width * FixedMathUtil.Half;
+}
+
+/// <summary>Shared by both characters.</summary>
+public sealed record CharacterConfig
+{
+    public required Fixed64 Width { get; init; }
+    public required Fixed64 Height { get; init; }
+
+    /// <summary>Pixels per frame.</summary>
+    public required Fixed64 WalkSpeed { get; init; }
+}
+
+public sealed record AttackConfig
+{
+    /// <summary>Frames before the attack can hit.</summary>
+    public required int StartupFrames { get; init; }
+    /// <summary>Frames during which it can hit.</summary>
+    public required int ActiveFrames { get; init; }
+    /// <summary>Frames after that before the attacker can act.</summary>
+    public required int RecoveryFrames { get; init; }
+
+    /// <summary>Pixels the attack extends from the front of the attacker's rectangle.</summary>
+    public required Fixed64 Reach { get; init; }
+
+    /// <summary>Frames a hit or thrown target can't act for, during which they slide back.</summary>
+    public required int HitstunFrames { get; init; }
+    /// <summary>Pixels a hit sends a target that hasn't been hit yet this round.</summary>
+    public required Fixed64 Knockback { get; init; }
+    /// <summary>Pixels each hit adds to how far later hits send the target.</summary>
+    public required Fixed64 KnockbackGain { get; init; }
+
+    [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
+}
+
+public sealed record GuardConfig
+{
+    /// <summary>Frames the defender is held in guard after blocking an attack.</summary>
+    public required int StunFrames { get; init; }
+    /// <summary>Pixels a blocked attack slides the defender back. Stops at the arena's edge.</summary>
+    public required Fixed64 Push { get; init; }
+}
+
+public sealed record GrabConfig
+{
+    /// <summary>Frames before the grab can connect.</summary>
+    public required int StartupFrames { get; init; }
+    /// <summary>Frames during which it can connect.</summary>
+    public required int ActiveFrames { get; init; }
+    /// <summary>Frames before the grabber can act, after a miss or a throw.</summary>
+    public required int RecoveryFrames { get; init; }
+
+    /// <summary>Pixels the grab extends from the front of the grabber's rectangle.</summary>
+    public required Fixed64 Reach { get; init; }
+
+    /// <summary>How long a grapple lasts. Placeholder until the grapple minigame exists.</summary>
+    public required int GrappleFrames { get; init; }
+    /// <summary>Pixels a throw sends a target with no knockback built up.</summary>
+    public required Fixed64 ThrowDistance { get; init; }
+    /// <summary>Pixels each throw adds to how far later hits and throws send the target.</summary>
+    public required Fixed64 KnockbackGain { get; init; }
+
+    [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
+}
+
+public sealed record RoundConfig
+{
+    /// <summary>Distance between the characters' centres when a round starts.</summary>
+    public required Fixed64 StartDistance { get; init; }
+
+    /// <summary>How long play freezes after a round ends.</summary>
+    public required int EndPauseFrames { get; init; }
+}

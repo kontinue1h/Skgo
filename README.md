@@ -1,199 +1,181 @@
-# Sgg
+# Skgo
 
-An engine for a one-on-one 3D fighting game, built with MonoGame on .NET 10.
+An engine for a one-on-one 2D fighting game, built with MonoGame on .NET 10.
 
 ## What it is
 
-Sgg is the **simulation** at the core of a 3D fighter: the rules that decide where each
-character is, what they are doing, and whether an attack lands. It is not a renderer.
+Skgo is meant to be a small, deterministic engine for a side-view 2D fighter: two
+characters, walking and dashing, with guard, attack and grab.
 
-Characters are circles on a flat 2D plane, and every move is a state that runs for a set
-number of frames. The 3D look (models, animations, camera, effects) will be added on top
-of this later, driven by the simulation's state. Animations will show what the simulation
-has already decided; they will never change the outcome.
+It is a restart of an earlier 3D fighter project called Sgg. Very little of the old code has
+been carried over, so any mention of Sgg in git history describes that project, not this one.
 
-What's on screen today is a debug view: circles for characters, a line for facing, a line
-for attacks, a text readout, and each player's input history.
+## Current state
+
+The project is at an early stage: characters can walk, attack,
+guard and grab, and knock each other out of the arena.
+
+Working:
+
+- A 1024x800 window with a fixed 60 updates per second.
+- Match settings read from `settings.json` at startup (see Settings below).
+- An arena of any width that fits both characters. The camera zooms to fit all of it on screen.
+- `GameState` and a pure `Simulation.Step`, called once per update.
+- Walking toward and away for both players. Characters push each other when they
+  touch, and can't walk or be pushed off the edge of the arena.
+- Ring-out: the result is shown, play freezes briefly, then a new round starts.
+- One attack, with hitstun and knockback that grows with each hit taken.
+- Guard, which blocks attacks.
+- Grab, which starts a grapple. For now a grapple always ends in a throw after a fixed time.
+- A debug view: the arena floor, a rectangle and a crosshair for each character, a darker
+  colour while guarding, active attacks in yellow and grabs in magenta, and a readout of FPS and each character's state and knockback.
+- Esc (or Back on a gamepad) quits.
+
+Not built yet:
+
+- Dash.
+- The grapple minigame.
+- The round timer, and counting round wins.
+- The AI, snapshots and netcode.
 
 ## Design
 
-### Simulation and game state
-
-The game rules are one pure function, `Simulation.Step(state, input1, input2)`. It takes the
-whole game state and the buttons each player holds this frame, and returns the next state.
-It reads nothing else and changes nothing else.
-
-`GameState` holds everything the simulation needs as a plain value: both characters (position,
-facing, current state and its frame, input history), the match phase, and the tuning data.
-Copying it is a complete snapshot. Keep old states and step them again to roll back or replay.
-
-To store a state or send it elsewhere, `Snapshot.Save` turns it into bytes (about 400) and
-`Snapshot.Load` turns them back. The format is versioned binary and includes the tuning data
-the match was played with, so a snapshot loads on its own and restores bit-for-bit. In game,
-F5 saves to `Snapshots/quicksave.bin` and F9 loads it, along with the AI's progress so it
-carries on the same way.
-
-`Checksum.Of(state)` gives a 64-bit fingerprint of a state (FNV-1a over its snapshot bytes),
-the same on every machine and every run. Peers, or a replay and its recording, compare
-checksums each frame; `DesyncDetector` records both sides by frame and reports the first one
-that differs. Until there's netcode, the game runs a second "shadow" copy of the simulation
-with the same inputs as a stand-in peer. The HUD shows the checksum and turns red with the
-frame number if the two ever disagree, which would mean something in the simulation isn't
-deterministic.
-
-Rendering, input devices and the AI only read the state; none of them can change it.
-
-### Deterministic, fixed-point simulation
-
-- Runs at a fixed 60 frames per second. All timing is counted in frames, never seconds.
-- Game logic uses fixed-point numbers (`Fixed64` from FixedMathSharp), never `float`, so
-  the same inputs always produce exactly the same result on every machine. This is the
-  basis for replays and rollback netcode.
-- Floats only appear when the simulation's state is turned into something to draw.
-
-### Characters don't always face each other
-
-Each character has its own facing angle, and it does **not** stay locked onto the
-opponent. A character can end up side-on or turned away during play. Attacks go out along
-the attacker's facing, so position and facing both matter: an attack thrown while side-on
-can miss an opponent standing right next to you.
-
-Facing changes only at specific moments:
-
-- Walking or dashing turns the character toward the opponent.
-- Landing a hit turns the attacker to face the target squarely.
-- Standing still, attacking and being hit leave facing as it is.
-
-### Grounded only: no jumping or crouching
-
-Everything happens on the ground plane. There are no jump or crouch states, and there
-won't be. Movement is about spacing and angles: walking toward or away from the opponent
-and sidestepping around them.
-
-### Movement
-
-- All movement is relative to the opponent. Forward and back change the distance;
-  sidestepping circles around them.
-- **Dash**: a short, fast burst that can't be cancelled.
-  - Forward or back: **double-tap** toward or away. The dash starts on the second press.
-  - Sidestep: **tap** a sidestep direction (press and release quickly).
-  - Holding a direction walks instead.
-
-### Combat
-
-- An attack has startup, active and recovery frames. While it's active, a straight line runs
-  from the attacker's centre along their facing; if it touches the opponent's circle, they're hit.
-- An attack lands at most once. Both players' attacks are checked against the same
-  positions before either is applied, so neither player gets priority and attacks can trade.
-- A hit puts the target in hitstun and knocks them back, and turns the attacker to face them.
-- Attacks can be charged. Holding attack past the end of startup pauses the attack there
-  (a red line grows in the debug view) until attack is released or the maximum charge is
-  reached. Knockback scales with the charge, from light for a tap to heavy at full charge.
-  A tap adds no frames, so an uncharged attack is as fast as ever.
-
-### Tuning data
-
-Gameplay values are read from JSON files in `Data/`:
-
-| File | Contents |
-|---|---|
-| `match.json` | Arena centre and radius, how long the ring-out pause lasts, start positions |
-| `character.json` | Size, walk speed, dash length and speed, and the hold and double-tap windows |
-| `attack.json` | Startup, active and recovery frames, line length, and on hit: hitstun length and knockback; maximum charge frames and knockback at full charge |
-
-Edit a file and press Space in game to reload them all; the match restarts with the new
-values. The current values are shown in the debug readout. If a file has a mistake (a
-missing or misspelt field, or a value out of range) its error is shown in red and that
-file's previous values stay in use. Comments are allowed in the files.
-
-The files are read from the project folder when you run with `dotnet run` or VS Code, so
-edits apply without rebuilding. A copy is also placed next to the executable on build.
-Numbers are converted to fixed-point exactly (never via float), so the simulation stays
-deterministic.
-
-### Input
-
-Input has three layers:
-
-1. **Devices** (`Input/`): the keyboard and the AI each report which of a character's five
-   buttons (toward, away, sidestep clockwise, sidestep counter-clockwise, attack) are down
-   this frame. Nothing more.
-2. **Character input** (`Characters/Input/`): each character owns an input buffer that
-   turns those raw buttons into an `InputFrame`. Its history is part of the character's
-   state, so it resets with the match and can be saved with it.
-3. **States** read the character's `InputFrame`.
-
-The input buffer classifies every press, counted in frames:
-
-- **Held**: down for 10 frames or more.
-- **Tapped**: released before that. Known only on release.
-- **Double-tapped**: pressed again within 12 frames of a tap's release. Reported on the
-  second press.
-
-Forward and back dashes use double taps; sidestep dashes use taps. The keyboard and the AI report the same raw buttons, so they produce
-identical events.
-
-### AI
-
-A simple AI can play either character. It approaches, circles, waits and backs off at
-random, and attacks only when its attack line would hit. It uses its own seeded random
-generator, so the same seed always plays the same way.
-
-### Arena
-
-The arena is a circle. A character whose centre leaves it is out (ring-out): play freezes,
-a message shows for about a second, then the match resets.
-
-## Planned direction
-
-Decided but not built yet. Details and open questions are in `TODO.md`.
-
-- **Facing:** attacks and dashes will commit to their starting direction instead of tracking
-  the opponent, and hits will be able to spin the target side-on or turn their back.
-- **Defence:** a dedicated block button.
-- **Winning:** by ring-out, or on time when the round timer runs out; matches are best of
-  N rounds. There is no health bar.
-- **Play modes:** local on one machine, online with rollback netcode, and against the AI.
+- **Grounded only.** There is no jumping or crouching, and none is planned. Characters move
+  toward and away from each other by walking and dashing.
+- **Winning (planned).** Rounds are won by ring-out, or decided when the round timer runs out.
+  There is no health bar. Instead, each character has an internal knockback value that builds
+  up as they are hit or grabbed; the higher it is, the further attacks and grabs send them,
+  so ring-outs get easier as the round goes on.
+- **Characters push each other apart.** Overlapping rectangles are separated by moving both
+  characters back equally, so walking into a standing opponent pushes them at half speed. At
+  an edge, whoever is against it stays put and the other takes the whole push.
+- **Ring-out.** A character is out when their centre passes an edge of the arena. Only being
+  knocked back can cause it: walking, dashing and being
+  pushed all stop at the edge. If both go out on the same
+  frame, the round is a draw.
+- **Attacks.** An attack has startup, active and recovery frames and lands at most once. Both
+  players' attacks are checked before either hit is applied, so attacks can trade. A hit
+  interrupts whatever the target was doing and slides them back during hitstun, for
+  `attack.knockback` pixels plus their knockback value, which then rises by
+  `attack.knockbackGain`. The value resets each round.
+- **Guard.** Holding guard blocks attacks from its first frame, but the character can't walk
+  while guarding. A blocked attack slides the defender back by `guard.push` and holds them in
+  guard for `guard.stunFrames`; it doesn't raise their knockback value and can't push them
+  out of the arena. The defender recovers before the attacker, so blocking up close leaves
+  time to hit back.
+- **Grab and grapple.** A grab ignores guard. When it connects it doesn't throw straight away:
+  it pulls the target in and holds both characters together in a grapple. A minigame will
+  decide how the grapple ends; it isn't designed yet. Until then the grabber always throws the
+  target after `grab.grappleFrames`, in `UpdateGrappleBetween` in `Simulation.cs`. A throw
+  knocks back like a hit, so it can cause a ring-out. A grab can't catch an attack until the
+  attack is recovering, or anyone who is stunned. If both grabs connect on the same frame,
+  both characters are pushed apart as if they had blocked.
+- **Character states are plain data.** A `Character` stores which state it is in and for how
+  many frames. What states do is in static functions in `CharacterStates`, and their timings
+  are in the config. Don't make state objects, or store anything that can be worked out (such
+  as whether an attack is active): copying `GameState` must stay a full snapshot.
+- **Rock-paper-scissors combat.** Grab beats guard, guard beats attack, and attack
+  beats grab.
+- **Always facing (planned).** Characters face each other at all times; there is no side-on
+  or turned-away state.
+- **Pure simulation, for rollback netcode.** All game rules live in one pure
+  function, `Simulation.Step(config, state, input1, input2)`, which takes the whole game state and
+  both players' inputs for a frame and returns the next state. It reads and changes nothing
+  else. Rollback works by keeping old states and stepping them again with corrected inputs,
+  so the state must be cheap to copy and every step must be deterministic. Rendering, input
+  devices and the AI may read the state but never change it. `GameState` and everything in
+  it are structs with no references, so assigning a state copies all of it. The netcode
+  itself isn't built yet.
+- **Config is separate from state.** `GameState` holds only what changes during a match.
+  Values fixed for the whole match, such as sizes and speeds, are in `GameConfig`, which is
+  immutable and passed to `Step`. It isn't part of a saved state, so both sides of an online
+  match, or a replay and its recording, must use the same config.
+- **Fixed-point game values.** Positions and sizes use `Fixed64` (from FixedMathSharp)
+  through `FixVector2`, not `float`, so that the same inputs can give the same result on
+  every machine, which rollback depends on. Convert to `int` or `float` only when drawing.
+- **Fixed timestep.** The game updates 60 times per second.
+- **Coordinates.** Screen-style: +X is right and +Y is down, in pixels. The origin is
+  the centre of the arena floor. A character's
+  `Position` is the bottom centre of its rectangle (its feet), and `Size` is width and height.
 
 ## Controls
+
+These are the planned bindings. Dashing, Tab, F5 and F9 don't work yet.
 
 | Action | Player 1 | Player 2 |
 |---|---|---|
 | Toward / away | D / A | J / L |
-| Sidestep | W / S | I / K |
 | Dash forward / back | double-tap D / A | double-tap J / L |
-| Dash sidestep | tap W / S | tap K / I |
-| Attack | F | O |
+| Guard | Z | B |
+| Attack | X | N |
+| Grab | C | M |
 
 | Global | Key |
 |---|---|
-| Reload `Data/*.json` and reset match | Space |
 | Toggle P2 between keyboard and AI | Tab |
 | Save / load snapshot | F5 / F9 |
-| Zoom out / in | Q / E |
 | Quit | Esc |
 
+## Settings
+
+`settings.json` is read once at startup. `dotnet run` picks up edits; there is no reloading
+while the game is running. Distances are in pixels, speeds in pixels per frame and times in
+frames.
+
+| Field | Meaning |
+|---|---|
+| `arena.width` | Arena width; at least `round.startDistance` + `character.width` |
+| `character.width`, `character.height` | Size of both characters |
+| `character.walkSpeed` | Walk speed, toward and away |
+| `attack.startupFrames`, `attack.activeFrames`, `attack.recoveryFrames` | Length of each part of an attack |
+| `attack.reach` | How far an attack extends from the front of the attacker |
+| `attack.hitstunFrames` | How long a hit or thrown target can't act |
+| `attack.knockback` | How far the first hit of a round sends the target |
+| `attack.knockbackGain` | How much further each hit makes later ones send them |
+| `guard.stunFrames` | How long a blocked attack holds the defender in guard |
+| `guard.push` | How far a blocked attack pushes the defender |
+| `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab; recovery also follows a throw |
+| `grab.reach` | How far a grab extends from the front of the grabber |
+| `grab.grappleFrames` | How long a grapple lasts (placeholder until the minigame exists) |
+| `grab.throwDistance` | How far a throw sends a target with no knockback built up |
+| `grab.knockbackGain` | How much further each throw makes later hits and throws send them |
+| `round.startDistance` | Distance between the characters' centres at the start of a round |
+| `round.endPauseFrames` | How long play freezes after a round ends |
+
+Decimals and comments are allowed. Numbers are converted to fixed-point exactly, never through
+`float`. A missing, misspelt or out-of-range field stops the game at startup with an error
+that says what is wrong.
+
+To add a setting, add it to the matching record in `GameConfig.cs`, to `Validate` if it has a
+valid range, and to `settings.json`.
+
 ## Building and running
+
+Requires the .NET 10 SDK. NuGet packages and the MonoGame content tools are restored
+automatically on build.
 
 ```
 dotnet run
 ```
 
 Content (fonts, textures) is built through the MonoGame content pipeline from
-`Content/Content.mgcb`.
+`Content/Content.mgcb`. The font is ProggyCleanTT, which isn't in the repository: install it
+on your system before building. `Content/font.otf` is a different font and isn't used.
 
 ## Project layout
 
-| Folder | Contents |
+| Path | Contents |
 |---|---|
-| `Characters/` | `Character` (one character's data), `Fighter` (its per-frame logic and movement), and the state behaviours (`States/`: idle, walk, dash, attack, hitstun) |
-| `Characters/Input/` | `Buttons`, the `InputBuffer` and the `InputFrame` it produces. No MonoGame. |
-| `Gameplay/` | `GameState` (the whole game as a value), `Simulation.Step` (the rules: phases, attack resolution, ring-out and reset), `Snapshot` (state to bytes and back), `Checksum` and `DesyncDetector` |
-| `Physics/` | Circle pushing and attack-line hit tests |
-| `Mathematics/` | Fixed-point vector and helpers |
-| `Config/` | Shared parsing and validation for the JSON tuning files |
-| `Data/` | The JSON tuning files |
-| `Input/` | Devices: keyboard layouts and controller, and the AI. Each reports raw `Buttons`. |
-| `Rendering/` | Camera, the debug renderer and the input history display |
+| `Program.cs` | Entry point |
+| `Game1.cs` | MonoGame game class (setup, keyboard input, update, draw) |
+| `settings.json` | The values a match is played with |
+| `GameConfig.cs` | Reads and checks `settings.json` |
+| `GameState.cs` | Everything that changes during a match, as a value: `GameState`, `Character` and the `Buttons` a player holds |
+| `CharacterStates.cs` | What each character state does and can change into |
+| `Simulation.cs` | The game rules: the starting state and `Step` |
+| `DebugRenderer.cs` | Draws the arena and characters as rectangles using a 1x1 texture |
+| `Camera.cs` | Fixed view that zooms to fit the arena |
+| `Mathematics/` | `FixVector2` (fixed-point 2D vector) and `FixedMathUtil` (constants, angle wrapping) |
+| `Content/` | Font and texture sources for the content pipeline |
 
 See `TODO.md` for what's planned next.
