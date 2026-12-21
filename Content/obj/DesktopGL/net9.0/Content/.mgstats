@@ -1,3 +1,0 @@
-Source File,Dest File,Processor Type,Content Type,Source File Size,Dest File Size,Build Seconds
-"/home/a/skgo/Content/Font.spritefont","/home/a/skgo/Content/bin/DesktopGL/Content/Font.xnb","FontDescriptionProcessor","SpriteFontContent",2016,13337,0.1493691
-"/home/a/skgo/Content/pixel.png","/home/a/skgo/Content/bin/DesktopGL/Content/pixel.xnb","TextureProcessor","Texture2DContent",91,89,0.0056806
