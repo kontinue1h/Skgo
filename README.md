@@ -64,6 +64,9 @@ Not built yet:
   interrupts whatever the target was doing and slides them back during hitstun, for
   `attack.knockback` pixels plus their knockback value, which then rises by
   `attack.knockbackGain`. The value resets each round.
+- **Attacks lunge.** While an attack is active it carries the attacker forward by
+  `attack.lunge`, rising to `attack.chargedLunge` at full charge, so its real range is
+  `attack.reach` plus the lunge. It happens on a miss too, which leaves the attacker closer.
 - **Charged attacks.** Holding attack past the end of startup pauses it there until the button
   is released or `attack.maxChargeFrames` is reached, when it comes out by itself. Knockback
   rises evenly from `attack.knockback` to `attack.chargedKnockback`. Releasing during startup
@@ -152,6 +155,7 @@ frames.
 | `dash.towardDistance`, `dash.awayDistance` | How far a dash goes in each direction |
 | `attack.startupFrames`, `attack.activeFrames`, `attack.recoveryFrames` | Length of each part of an attack |
 | `attack.reach` | How far an attack extends from the front of the attacker |
+| `attack.lunge`, `attack.chargedLunge` | How far an attack carries the attacker forward, uncharged and at full charge |
 | `attack.hitstunFrames` | How long a hit or thrown target can't act |
 | `attack.knockback` | How far an uncharged hit sends a target with no knockback built up |
 | `attack.chargedKnockback` | The same, at full charge |

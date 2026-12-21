@@ -75,8 +75,7 @@ public static class Simulation
 
     /// <summary>Rises evenly from Knockback for a tap to ChargedKnockback at full charge.</summary>
     private static Fixed64 AttackKnockback(AttackConfig attack, in Character attacker) =>
-        attack.Knockback
-        + (attack.ChargedKnockback - attack.Knockback) * CharacterStates.ChargeFraction(attack, attacker);
+        CharacterStates.ByCharge(attack, attacker, attack.Knockback, attack.ChargedKnockback);
 
     private static void ApplyHit(AttackConfig attack, ref Character target, Fixed64 distance)
     {

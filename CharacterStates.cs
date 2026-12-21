@@ -66,6 +66,8 @@ public static class CharacterStates
         CharacterState.Walk => config.Character.WalkSpeed * (Fixed64)WalkDirection(c.Input),
         CharacterState.DashToward => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames,
         CharacterState.DashAway => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames,
+        CharacterState.Attack when IsAttackActive(config.Attack, c) =>
+            ByCharge(config.Attack, c, config.Attack.Lunge, config.Attack.ChargedLunge) / (Fixed64)config.Attack.ActiveFrames,
         CharacterState.Hitstun => -SlideDistance(c.HitDistance, c.StateFrame, config.Attack.HitstunFrames),
         CharacterState.GuardStun => -SlideDistance(config.Guard.Push, c.StateFrame, config.Guard.StunFrames),
         _ => Fixed64.Zero,
@@ -95,6 +97,10 @@ public static class CharacterStates
     /// <summary>How charged the current attack is, from 0 to 1.</summary>
     public static Fixed64 ChargeFraction(AttackConfig attack, in Character c) =>
         attack.MaxChargeFrames == 0 ? Fixed64.Zero : (Fixed64)c.AttackCharge / (Fixed64)attack.MaxChargeFrames;
+
+    /// <summary>A value that rises evenly from uncharged to fully charged, for the current attack.</summary>
+    public static Fixed64 ByCharge(AttackConfig attack, in Character c, Fixed64 uncharged, Fixed64 charged) =>
+        uncharged + (charged - uncharged) * ChargeFraction(attack, c);
 
     /// <summary>
     /// Holding attack at the end of startup keeps the attack on its last startup frame, until it

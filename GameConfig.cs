@@ -83,6 +83,8 @@ public sealed record GameConfig
         Require(Attack.ActiveFrames is >= 1 and <= MaxFrames, "attack.activeFrames must be 1 to 10000");
         Require(Attack.RecoveryFrames is >= 0 and <= MaxFrames, "attack.recoveryFrames must be 0 to 10000");
         Require(Attack.Reach >= Fixed64.Zero, "attack.reach can't be negative");
+        Require(Attack.Lunge >= Fixed64.Zero, "attack.lunge can't be negative");
+        Require(Attack.ChargedLunge >= Attack.Lunge, "attack.chargedLunge must be at least attack.lunge");
         Require(Attack.HitstunFrames is >= 2 and <= MaxFrames, "attack.hitstunFrames must be 2 to 10000");
         Require(Attack.Knockback >= Fixed64.Zero, "attack.knockback can't be negative");
         Require(Attack.KnockbackGain >= Fixed64.Zero, "attack.knockbackGain can't be negative");
@@ -170,6 +172,11 @@ public sealed record AttackConfig
 
     /// <summary>Pixels the attack extends from the front of the attacker's rectangle.</summary>
     public required Fixed64 Reach { get; init; }
+
+    /// <summary>Pixels an uncharged attack carries the attacker forward, spread over its active frames.</summary>
+    public required Fixed64 Lunge { get; init; }
+    /// <summary>The same, at full charge.</summary>
+    public required Fixed64 ChargedLunge { get; init; }
 
     /// <summary>Frames a hit or thrown target can't act for, during which they slide back.</summary>
     public required int HitstunFrames { get; init; }

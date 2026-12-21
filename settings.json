@@ -19,6 +19,8 @@
     "activeFrames": 3,
     "recoveryFrames": 12,
     "reach": 60,
+    "lunge": 15,             // step forward while the attack is active
+    "chargedLunge": 60,      // the same at full charge
     "hitstunFrames": 20,
     "knockback": 40,         // distance of the first hit, uncharged
     "chargedKnockback": 120, // the same at full charge
