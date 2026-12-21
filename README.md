@@ -12,8 +12,8 @@ been carried over, so any mention of Sgg in git history describes that project, 
 
 ## Current state
 
-The project is at an early stage: characters can walk, attack,
-guard and grab, and knock each other out of the arena.
+The project is at an early stage: characters can walk, dash,
+attack, guard and grab, and knock each other out of the arena.
 
 Working:
 
@@ -23,6 +23,7 @@ Working:
 - `GameState` and a pure `Simulation.Step`, called once per update.
 - Walking toward and away for both players. Characters push each other when they
   touch, and can't walk or be pushed off the edge of the arena.
+- Dashing toward and away with a double tap.
 - Ring-out: the result is shown, play freezes briefly, then a new round starts.
 - One attack, with hitstun and knockback that grows with each hit taken.
 - Guard, which blocks attacks.
@@ -33,22 +34,27 @@ Working:
 
 Not built yet:
 
-- Dash.
 - The grapple minigame.
-- The round timer, and counting round wins.
+- Grapples that end the round.
+- Counting round wins.
 - The AI, snapshots and netcode.
 
 ## Design
 
 - **Grounded only.** There is no jumping or crouching, and none is planned. Characters move
   toward and away from each other by walking and dashing.
-- **Winning (planned).** Rounds are won by ring-out, or decided when the round timer runs out.
-  There is no health bar. Instead, each character has an internal knockback value that builds
-  up as they are hit or grabbed; the higher it is, the further attacks and grabs send them,
-  so ring-outs get easier as the round goes on.
+- **Rising stakes instead of a timer.** A round normally has no time limit. Each character has
+  an internal knockback value that builds up as they are hit or thrown; the higher it is, the
+  further attacks and throws send them. Every exchange makes the next one more dangerous, so
+  rounds move toward an ending without a clock. There is no health bar.
+- **Two ways to win a round.** By ring-out, or (planned) by a grapple, which will be able to end
+  the round outright under certain conditions. Those conditions aren't decided yet.
 - **Characters push each other apart.** Overlapping rectangles are separated by moving both
   characters back equally, so walking into a standing opponent pushes them at half speed. At
   an edge, whoever is against it stays put and the other takes the whole push.
+- **Dash.** Pressing a direction twice within `dash.doubleTapFrames` starts a dash on the second
+  press. It covers a fixed distance at a constant speed and can't be cancelled, and the
+  character can be hit or grabbed throughout. Holding guard takes priority over dashing.
 - **Ring-out.** A character is out when their centre passes an edge of the arena. Only being
   knocked back can cause it: walking, dashing and being
   pushed all stop at the edge. If both go out on the same
@@ -65,7 +71,7 @@ Not built yet:
   time to hit back.
 - **Grab and grapple.** A grab ignores guard. When it connects it doesn't throw straight away:
   it pulls the target in and holds both characters together in a grapple. A minigame will
-  decide how the grapple ends; it isn't designed yet. Until then the grabber always throws the
+  decide how the grapple ends, which can include ending the round; it isn't designed yet. Until then the grabber always throws the
   target after `grab.grappleFrames`, in `UpdateGrappleBetween` in `Simulation.cs`. A throw
   knocks back like a hit, so it can cause a ring-out. A grab can't catch an attack until the
   attack is recovering, or anyone who is stunned. If both grabs connect on the same frame,
@@ -100,7 +106,7 @@ Not built yet:
 
 ## Controls
 
-These are the planned bindings. Dashing, Tab, F5 and F9 don't work yet.
+These are the planned bindings. Tab, F5 and F9 don't work yet.
 
 | Action | Player 1 | Player 2 |
 |---|---|---|
@@ -127,6 +133,9 @@ frames.
 | `arena.width` | Arena width; at least `round.startDistance` + `character.width` |
 | `character.width`, `character.height` | Size of both characters |
 | `character.walkSpeed` | Walk speed, toward and away |
+| `dash.doubleTapFrames` | Longest gap between the two presses of a double tap |
+| `dash.frames` | How long a dash lasts |
+| `dash.towardDistance`, `dash.awayDistance` | How far a dash goes in each direction |
 | `attack.startupFrames`, `attack.activeFrames`, `attack.recoveryFrames` | Length of each part of an attack |
 | `attack.reach` | How far an attack extends from the front of the attacker |
 | `attack.hitstunFrames` | How long a hit or thrown target can't act |

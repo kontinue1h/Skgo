@@ -8,6 +8,12 @@
     "height": 100,
     "walkSpeed": 3
   },
+  "dash": {
+    "doubleTapFrames": 12, // longest gap between the two presses
+    "frames": 7,
+    "towardDistance": 80,
+    "awayDistance": 60
+  },
   "attack": {
     "startupFrames": 5,
     "activeFrames": 3,

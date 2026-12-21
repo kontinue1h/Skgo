@@ -21,6 +21,8 @@ public enum CharacterState : byte
 {
     Idle,
     Walk,
+    DashToward,
+    DashAway,
     Attack,
     Hitstun,
     Guard,
@@ -49,6 +51,11 @@ public struct Character
 
     /// <summary>Buttons held on the latest frame, used to tell new presses from held ones.</summary>
     public Buttons Input;
+
+    /// <summary>The last direction pressed, or None. Pressing it again soon enough is a double tap.</summary>
+    public Buttons TapDirection;
+    /// <summary>Frames since <see cref="TapDirection"/> was pressed.</summary>
+    public int TapAge;
 
     /// <summary>Extra pixels every hit sends this character. Builds up over a round.</summary>
     public Fixed64 Knockback;

@@ -18,25 +18,30 @@ public static class CharacterStates
         Buttons pressed = input & ~c.Input;
         c.Input = input;
         c.StateFrame++;
+        Buttons doubleTap = TrackDoubleTap(ref c, pressed, config.Dash.DoubleTapFrames);
 
         switch (c.State)
         {
             case CharacterState.Idle:
             case CharacterState.Walk:
             case CharacterState.Guard:
-                UpdateFree(ref c, pressed);
+                UpdateFree(ref c, pressed, doubleTap);
+                break;
+            case CharacterState.DashToward:
+            case CharacterState.DashAway:
+                if (c.StateFrame >= config.Dash.Frames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Attack:
-                if (c.StateFrame >= config.Attack.TotalFrames) UpdateFree(ref c, pressed);
+                if (c.StateFrame >= config.Attack.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Hitstun:
-                if (c.StateFrame >= config.Attack.HitstunFrames) UpdateFree(ref c, pressed);
+                if (c.StateFrame >= config.Attack.HitstunFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.GuardStun:
-                if (c.StateFrame >= config.Guard.StunFrames) UpdateFree(ref c, pressed);
+                if (c.StateFrame >= config.Guard.StunFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Grab:
-                if (c.StateFrame >= config.Grab.TotalFrames) UpdateFree(ref c, pressed);
+                if (c.StateFrame >= config.Grab.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Grappling:
             case CharacterState.Grappled:
@@ -56,6 +61,8 @@ public static class CharacterStates
     public static Fixed64 MoveToward(GameConfig config, in Character c) => c.State switch
     {
         CharacterState.Walk => config.Character.WalkSpeed * (Fixed64)WalkDirection(c.Input),
+        CharacterState.DashToward => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames,
+        CharacterState.DashAway => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames,
         CharacterState.Hitstun => -SlideDistance(c.HitDistance, c.StateFrame, config.Attack.HitstunFrames),
         CharacterState.GuardStun => -SlideDistance(config.Guard.Push, c.StateFrame, config.Guard.StunFrames),
         _ => Fixed64.Zero,
@@ -85,7 +92,31 @@ public static class CharacterStates
     public static bool IsGuarding(in Character c) =>
         c.State is CharacterState.Guard or CharacterState.GuardStun;
 
-    private static void UpdateFree(ref Character c, Buttons pressed)
+    /// <summary>
+    /// Returns the direction double-tapped this frame, or None. Runs in every state, so the
+    /// first tap can be made before the character is free to dash.
+    /// </summary>
+    private static Buttons TrackDoubleTap(ref Character c, Buttons pressed, int window)
+    {
+        if (c.TapDirection != Buttons.None && ++c.TapAge > window)
+        {
+            c.TapDirection = Buttons.None;
+            c.TapAge = 0;
+        }
+
+        Buttons direction = pressed & (Buttons.Toward | Buttons.Away);
+        if (direction == Buttons.None) return Buttons.None;
+
+        // Pressing both directions at once isn't a tap of either. A completed double tap is
+        // cleared too, so a third tap starts a new one.
+        bool isDouble = direction == c.TapDirection;
+        bool isTap = direction is Buttons.Toward or Buttons.Away;
+        c.TapDirection = isTap && !isDouble ? direction : Buttons.None;
+        c.TapAge = 0;
+        return isDouble ? direction : Buttons.None;
+    }
+
+    private static void UpdateFree(ref Character c, Buttons pressed, Buttons doubleTap)
     {
         if ((pressed & Buttons.Attack) != 0)
         {
@@ -99,6 +130,8 @@ public static class CharacterStates
         }
         CharacterState state =
             (c.Input & Buttons.Guard) != 0 ? CharacterState.Guard
+            : doubleTap == Buttons.Toward ? CharacterState.DashToward
+            : doubleTap == Buttons.Away ? CharacterState.DashAway
             : WalkDirection(c.Input) != 0 ? CharacterState.Walk
             : CharacterState.Idle;
         if (c.State != state) Enter(ref c, state);

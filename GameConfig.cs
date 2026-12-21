@@ -17,6 +17,7 @@ public sealed record GameConfig
 {
     public required ArenaConfig Arena { get; init; }
     public required CharacterConfig Character { get; init; }
+    public required DashConfig Dash { get; init; }
     public required AttackConfig Attack { get; init; }
     public required GuardConfig Guard { get; init; }
     public required GrabConfig Grab { get; init; }
@@ -72,6 +73,10 @@ public sealed record GameConfig
         Require(Character.Width > Fixed64.Zero, "character.width must be more than 0");
         Require(Character.Height > Fixed64.Zero, "character.height must be more than 0");
         Require(Character.WalkSpeed >= Fixed64.Zero, "character.walkSpeed can't be negative");
+        Require(Dash.DoubleTapFrames is >= 1 and <= MaxFrames, "dash.doubleTapFrames must be 1 to 10000");
+        Require(Dash.Frames is >= 1 and <= MaxFrames, "dash.frames must be 1 to 10000");
+        Require(Dash.TowardDistance >= Fixed64.Zero, "dash.towardDistance can't be negative");
+        Require(Dash.AwayDistance >= Fixed64.Zero, "dash.awayDistance can't be negative");
         Require(Attack.StartupFrames is >= 0 and <= MaxFrames, "attack.startupFrames must be 0 to 10000");
         Require(Attack.ActiveFrames is >= 1 and <= MaxFrames, "attack.activeFrames must be 1 to 10000");
         Require(Attack.RecoveryFrames is >= 0 and <= MaxFrames, "attack.recoveryFrames must be 0 to 10000");
@@ -137,6 +142,18 @@ public sealed record CharacterConfig
 
     /// <summary>Pixels per frame.</summary>
     public required Fixed64 WalkSpeed { get; init; }
+}
+
+public sealed record DashConfig
+{
+    /// <summary>Longest time from the first press of a direction to the second for a double tap.</summary>
+    public required int DoubleTapFrames { get; init; }
+    /// <summary>How long a dash lasts. It can't be cancelled.</summary>
+    public required int Frames { get; init; }
+    /// <summary>Pixels covered by a dash toward the opponent.</summary>
+    public required Fixed64 TowardDistance { get; init; }
+    /// <summary>Pixels covered by a dash away. Stops at the arena's edge.</summary>
+    public required Fixed64 AwayDistance { get; init; }
 }
 
 public sealed record AttackConfig
