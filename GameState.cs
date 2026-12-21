@@ -63,8 +63,19 @@ public struct Character
     /// <summary>Total pixels the latest hit slides this character.</summary>
     public Fixed64 HitDistance;
 
-    /// <summary>The current attack has already landed, so it can't land again.</summary>
-    public bool AttackHasHit;
+    /// <summary>Frames the current attack has been charged for.</summary>
+    public int AttackCharge;
+
+    /// <summary>What the current attack has done so far. Once it has landed it can't land again.</summary>
+    public AttackResult AttackResult;
+}
+
+public enum AttackResult : byte
+{
+    /// <summary>Hasn't touched the opponent.</summary>
+    None,
+    Hit,
+    Guarded,
 }
 
 public enum RoundResult : byte

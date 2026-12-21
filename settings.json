@@ -6,7 +6,7 @@
   "character": {
     "width": 100,
     "height": 100,
-    "walkSpeed": 3
+    "walkSpeed": 2 
   },
   "dash": {
     "doubleTapFrames": 12, // longest gap between the two presses
@@ -20,11 +20,14 @@
     "recoveryFrames": 12,
     "reach": 60,
     "hitstunFrames": 20,
-    "knockback": 40,     // distance of the first hit
+    "knockback": 40,         // distance of the first hit, uncharged
+    "chargedKnockback": 120, // the same at full charge
+    "maxChargeFrames": 45,   // 0 turns charging off
     "knockbackGain": 20  // extra distance each hit adds to later ones
   },
   "guard": {
     "stunFrames": 8,
+    "chargedRecoveryFrames": 15, // extra attacker recovery when a full charge is blocked
     "push": 15
   },
   "grab": {
@@ -37,7 +40,7 @@
     "knockbackGain": 20
   },
   "round": {
-    "startDistance": 400, // between the characters' centres
+    "startDistance": 200, // between the characters' centres
     "endPauseFrames": 60  // freeze after a round ends
   }
 }

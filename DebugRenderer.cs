@@ -20,13 +20,16 @@ public sealed class DebugRenderer
         spriteBatch.Draw(_pixel, new Rectangle((int)arena.Left, 0, (int)arena.Width, 40), color);
     }
 
-    /// <summary>Draws the reach of an attack or grab while it can connect. Only its width matters to the simulation.</summary>
+    /// <summary>Draws the reach of an attack or grab while it can connect, or a bar that grows as an attack charges. Only its width matters to the simulation.</summary>
     public void DrawReach(SpriteBatch spriteBatch, in Character attacker, in Character opponent, GameConfig config)
     {
         bool isAttack = CharacterStates.IsAttackActive(config.Attack, attacker);
-        if (!isAttack && !CharacterStates.IsGrabActive(config.Grab, attacker)) return;
-        int reach = (int)(isAttack ? config.Attack.Reach : config.Grab.Reach);
-        Color color = isAttack ? Color.Yellow : Color.Magenta;
+        bool isCharging = CharacterStates.IsCharging(config.Attack, attacker);
+        if (!isAttack && !isCharging && !CharacterStates.IsGrabActive(config.Grab, attacker)) return;
+        int reach = (int)(isCharging ? config.Attack.Reach * CharacterStates.ChargeFraction(config.Attack, attacker)
+            : isAttack ? config.Attack.Reach
+            : config.Grab.Reach);
+        Color color = isCharging ? Color.Orange : isAttack ? Color.Yellow : Color.Magenta;
         int halfWidth = (int)(config.Character.Width / 2);
         int height = (int)config.Character.Height;
         int x = (int)attacker.Position.X;

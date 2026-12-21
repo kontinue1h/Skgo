@@ -24,9 +24,6 @@ public readonly struct FixVector2
     public static FixVector2 Zero => new(Fixed64.Zero, Fixed64.Zero);
     public static FixVector2 UnitX => new((Fixed64)1, Fixed64.Zero);
 
-    public int V1 { get; }
-    public int V2 { get; }
-
     // ── Conversions ─────────────────────────────────────────────
     public static explicit operator Vector2(FixVector2 v) => new((float)v.X, (float)v.Y);
 

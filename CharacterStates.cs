@@ -9,6 +9,7 @@ namespace skgo;
 /// </summary>
 /// <remarks>
 /// A state that lasts N frames covers StateFrame 0 to N - 1, counting the frame it was entered.
+/// Charging an attack holds StateFrame still, so an attack's real length includes AttackCharge.
 /// </remarks>
 public static class CharacterStates
 {
@@ -32,7 +33,8 @@ public static class CharacterStates
                 if (c.StateFrame >= config.Dash.Frames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Attack:
-                if (c.StateFrame >= config.Attack.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
+                UpdateCharge(config.Attack, ref c);
+                if (c.StateFrame >= AttackFrames(config, c)) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Hitstun:
                 if (c.StateFrame >= config.Attack.HitstunFrames) UpdateFree(ref c, pressed, doubleTap);
@@ -54,7 +56,8 @@ public static class CharacterStates
     {
         c.State = state;
         c.StateFrame = 0;
-        c.AttackHasHit = false;
+        c.AttackCharge = 0;
+        c.AttackResult = AttackResult.None;
     }
 
     /// <summary>How far the character moves itself this frame. Positive is toward the opponent.</summary>
@@ -72,6 +75,39 @@ public static class CharacterStates
         c.State == CharacterState.Attack
         && c.StateFrame >= attack.StartupFrames
         && c.StateFrame < attack.StartupFrames + attack.ActiveFrames;
+
+    /// <summary>
+    /// How long the current attack lasts, not counting time spent charging. A guarded attack
+    /// recovers more slowly the more it was charged, so that guarding is the answer to charging.
+    /// </summary>
+    private static int AttackFrames(GameConfig config, in Character c)
+    {
+        int frames = config.Attack.TotalFrames;
+        if (c.AttackResult == AttackResult.Guarded && config.Attack.MaxChargeFrames > 0)
+            frames += config.Guard.ChargedRecoveryFrames * c.AttackCharge / config.Attack.MaxChargeFrames;
+        return frames;
+    }
+
+    /// <summary>Whether an attack has been held past its startup and not yet released.</summary>
+    public static bool IsCharging(AttackConfig attack, in Character c) =>
+        c.State == CharacterState.Attack && c.AttackCharge > 0 && c.StateFrame < attack.StartupFrames;
+
+    /// <summary>How charged the current attack is, from 0 to 1.</summary>
+    public static Fixed64 ChargeFraction(AttackConfig attack, in Character c) =>
+        attack.MaxChargeFrames == 0 ? Fixed64.Zero : (Fixed64)c.AttackCharge / (Fixed64)attack.MaxChargeFrames;
+
+    /// <summary>
+    /// Holding attack at the end of startup keeps the attack on its last startup frame, until it
+    /// is released or fully charged. Letting go earlier adds no frames.
+    /// </summary>
+    private static void UpdateCharge(AttackConfig attack, ref Character c)
+    {
+        bool startupEnded = c.StateFrame == attack.StartupFrames;
+        bool held = (c.Input & Buttons.Attack) != 0;
+        if (!startupEnded || !held || c.AttackCharge >= attack.MaxChargeFrames) return;
+        c.StateFrame--;
+        c.AttackCharge++;
+    }
 
     public static bool IsGrabActive(GrabConfig grab, in Character c) =>
         c.State == CharacterState.Grab

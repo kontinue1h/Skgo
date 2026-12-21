@@ -77,7 +77,9 @@ public sealed record GameConfig
         Require(Dash.Frames is >= 1 and <= MaxFrames, "dash.frames must be 1 to 10000");
         Require(Dash.TowardDistance >= Fixed64.Zero, "dash.towardDistance can't be negative");
         Require(Dash.AwayDistance >= Fixed64.Zero, "dash.awayDistance can't be negative");
-        Require(Attack.StartupFrames is >= 0 and <= MaxFrames, "attack.startupFrames must be 0 to 10000");
+        Require(Attack.StartupFrames is >= 1 and <= MaxFrames, "attack.startupFrames must be 1 to 10000");
+        Require(Attack.MaxChargeFrames is >= 0 and <= MaxFrames, "attack.maxChargeFrames must be 0 to 10000");
+        Require(Attack.ChargedKnockback >= Attack.Knockback, "attack.chargedKnockback must be at least attack.knockback");
         Require(Attack.ActiveFrames is >= 1 and <= MaxFrames, "attack.activeFrames must be 1 to 10000");
         Require(Attack.RecoveryFrames is >= 0 and <= MaxFrames, "attack.recoveryFrames must be 0 to 10000");
         Require(Attack.Reach >= Fixed64.Zero, "attack.reach can't be negative");
@@ -85,6 +87,7 @@ public sealed record GameConfig
         Require(Attack.Knockback >= Fixed64.Zero, "attack.knockback can't be negative");
         Require(Attack.KnockbackGain >= Fixed64.Zero, "attack.knockbackGain can't be negative");
         Require(Guard.StunFrames is >= 2 and <= MaxFrames, "guard.stunFrames must be 2 to 10000");
+        Require(Guard.ChargedRecoveryFrames is >= 0 and <= MaxFrames, "guard.chargedRecoveryFrames must be 0 to 10000");
         Require(Guard.Push >= Fixed64.Zero, "guard.push can't be negative");
         Require(Grab.StartupFrames is >= 0 and <= MaxFrames, "grab.startupFrames must be 0 to 10000");
         Require(Grab.ActiveFrames is >= 1 and <= MaxFrames, "grab.activeFrames must be 1 to 10000");
@@ -170,8 +173,12 @@ public sealed record AttackConfig
 
     /// <summary>Frames a hit or thrown target can't act for, during which they slide back.</summary>
     public required int HitstunFrames { get; init; }
-    /// <summary>Pixels a hit sends a target that hasn't been hit yet this round.</summary>
+    /// <summary>Pixels an uncharged hit sends a target with no knockback built up.</summary>
     public required Fixed64 Knockback { get; init; }
+    /// <summary>The same, at full charge.</summary>
+    public required Fixed64 ChargedKnockback { get; init; }
+    /// <summary>Longest an attack can be held at the end of its startup. 0 turns charging off.</summary>
+    public required int MaxChargeFrames { get; init; }
     /// <summary>Pixels each hit adds to how far later hits send the target.</summary>
     public required Fixed64 KnockbackGain { get; init; }
 
@@ -182,6 +189,8 @@ public sealed record GuardConfig
 {
     /// <summary>Frames the defender is held in guard after blocking an attack.</summary>
     public required int StunFrames { get; init; }
+    /// <summary>Extra frames before the attacker can act after a fully charged attack is blocked.</summary>
+    public required int ChargedRecoveryFrames { get; init; }
     /// <summary>Pixels a blocked attack slides the defender back. Stops at the arena's edge.</summary>
     public required Fixed64 Push { get; init; }
 }

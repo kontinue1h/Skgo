@@ -7,9 +7,6 @@ An engine for a one-on-one 2D fighting game, built with MonoGame on .NET 10.
 Skgo is meant to be a small, deterministic engine for a side-view 2D fighter: two
 characters, walking and dashing, with guard, attack and grab.
 
-It is a restart of an earlier 3D fighter project called Sgg. Very little of the old code has
-been carried over, so any mention of Sgg in git history describes that project, not this one.
-
 ## Current state
 
 The project is at an early stage: characters can walk, dash,
@@ -26,10 +23,13 @@ Working:
 - Dashing toward and away with a double tap.
 - Ring-out: the result is shown, play freezes briefly, then a new round starts.
 - One attack, with hitstun and knockback that grows with each hit taken.
+- Charging an attack by holding the button, for more knockback.
 - Guard, which blocks attacks.
 - Grab, which starts a grapple. For now a grapple always ends in a throw after a fixed time.
 - A debug view: the arena floor, a rectangle and a crosshair for each character, a darker
-  colour while guarding, active attacks in yellow and grabs in magenta, and a readout of FPS and each character's state and knockback.
+  colour while guarding, a growing orange bar while charging,
+  active attacks in yellow and grabs in magenta, and a readout of FPS and each character's state and knockback.
+- A rudimentary AI that plays P2. It is on when the game starts; Tab switches P2 to the keyboard.
 - Esc (or Back on a gamepad) quits.
 
 Not built yet:
@@ -37,7 +37,7 @@ Not built yet:
 - The grapple minigame.
 - Grapples that end the round.
 - Counting round wins.
-- The AI, snapshots and netcode.
+- Snapshots and netcode.
 
 ## Design
 
@@ -64,6 +64,13 @@ Not built yet:
   interrupts whatever the target was doing and slides them back during hitstun, for
   `attack.knockback` pixels plus their knockback value, which then rises by
   `attack.knockbackGain`. The value resets each round.
+- **Charged attacks.** Holding attack past the end of startup pauses it there until the button
+  is released or `attack.maxChargeFrames` is reached, when it comes out by itself. Knockback
+  rises evenly from `attack.knockback` to `attack.chargedKnockback`. Releasing during startup
+  adds no frames. Being hit while charging loses it. Attack beats
+  grab, so a charging character can't be grabbed. The answer is to guard: a blocked attack
+  leaves the attacker recovering for up to `guard.chargedRecoveryFrames` longer, in proportion
+  to the charge, so the defender has time to punish.
 - **Guard.** Holding guard blocks attacks from its first frame, but the character can't walk
   while guarding. A blocked attack slides the defender back by `guard.push` and holds them in
   guard for `guard.stunFrames`; it doesn't raise their knockback value and can't push them
@@ -71,11 +78,16 @@ Not built yet:
   time to hit back.
 - **Grab and grapple.** A grab ignores guard. When it connects it doesn't throw straight away:
   it pulls the target in and holds both characters together in a grapple. A minigame will
-  decide how the grapple ends, which can include ending the round; it isn't designed yet. Until then the grabber always throws the
+  decide how the grapple ends, which can include ending the round; its design will be found by prototyping. Until then the grabber always throws the
   target after `grab.grappleFrames`, in `UpdateGrappleBetween` in `Simulation.cs`. A throw
   knocks back like a hit, so it can cause a ring-out. A grab can't catch an attack until the
   attack is recovering, or anyone who is stunned. If both grabs connect on the same frame,
   both characters are pushed apart as if they had blocked.
+- **The AI only presses buttons.** `SimpleAi` reads the state and returns the buttons to hold, so
+  the simulation can't tell it from a person. It is there for playing and prototyping alone, not
+  as a serious opponent: it approaches, attacks, charges, guards, backs off and grabs at random,
+  and usually guards when it sees a charge. In a grapple it holds random buttons, as a stand-in
+  until the minigame is prototyped.
 - **Character states are plain data.** A `Character` stores which state it is in and for how
   many frames. What states do is in static functions in `CharacterStates`, and their timings
   are in the config. Don't make state objects, or store anything that can be worked out (such
@@ -106,26 +118,28 @@ Not built yet:
 
 ## Controls
 
-These are the planned bindings. Tab, F5 and F9 don't work yet.
+These are the planned bindings. F5 and F9 don't work yet.
 
 | Action | Player 1 | Player 2 |
 |---|---|---|
 | Toward / away | D / A | J / L |
 | Dash forward / back | double-tap D / A | double-tap J / L |
 | Guard | Z | B |
-| Attack | X | N |
+| Attack (hold to charge) | X | N |
 | Grab | C | M |
 
 | Global | Key |
 |---|---|
 | Toggle P2 between keyboard and AI | Tab |
 | Save / load snapshot | F5 / F9 |
+| Reload settings and restart | Space |
 | Quit | Esc |
 
 ## Settings
 
-`settings.json` is read once at startup. `dotnet run` picks up edits; there is no reloading
-while the game is running. Distances are in pixels, speeds in pixels per frame and times in
+`settings.json` is read at startup, and again when Space is pressed, which also restarts the
+match, so you can tune values while playing. When run from the project's build folder the game
+reads the project's own file; otherwise it reads the copy next to the executable. Distances are in pixels, speeds in pixels per frame and times in
 frames.
 
 | Field | Meaning |
@@ -139,9 +153,12 @@ frames.
 | `attack.startupFrames`, `attack.activeFrames`, `attack.recoveryFrames` | Length of each part of an attack |
 | `attack.reach` | How far an attack extends from the front of the attacker |
 | `attack.hitstunFrames` | How long a hit or thrown target can't act |
-| `attack.knockback` | How far the first hit of a round sends the target |
+| `attack.knockback` | How far an uncharged hit sends a target with no knockback built up |
+| `attack.chargedKnockback` | The same, at full charge |
+| `attack.maxChargeFrames` | Longest an attack can be charged; 0 turns charging off |
 | `attack.knockbackGain` | How much further each hit makes later ones send them |
 | `guard.stunFrames` | How long a blocked attack holds the defender in guard |
+| `guard.chargedRecoveryFrames` | Extra recovery for the attacker when a fully charged attack is blocked |
 | `guard.push` | How far a blocked attack pushes the defender |
 | `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab; recovery also follows a throw |
 | `grab.reach` | How far a grab extends from the front of the grabber |
@@ -153,7 +170,8 @@ frames.
 
 Decimals and comments are allowed. Numbers are converted to fixed-point exactly, never through
 `float`. A missing, misspelt or out-of-range field stops the game at startup with an error
-that says what is wrong.
+that says what is wrong. On a reload, the error is shown on screen and the match carries on with
+the old values.
 
 To add a setting, add it to the matching record in `GameConfig.cs`, to `Validate` if it has a
 valid range, and to `settings.json`.
@@ -178,9 +196,11 @@ on your system before building. `Content/font.otf` is a different font and isn't
 | `Program.cs` | Entry point |
 | `Game1.cs` | MonoGame game class (setup, keyboard input, update, draw) |
 | `settings.json` | The values a match is played with |
-| `GameConfig.cs` | Reads and checks `settings.json` |
+| `GameConfig.cs` | The settings and their valid ranges |
+| `SettingsFile.cs` | Finds and reads `settings.json` |
 | `GameState.cs` | Everything that changes during a match, as a value: `GameState`, `Character` and the `Buttons` a player holds |
 | `CharacterStates.cs` | What each character state does and can change into |
+| `SimpleAi.cs` | Rudimentary AI; returns buttons like a player |
 | `Simulation.cs` | The game rules: the starting state and `Step` |
 | `DebugRenderer.cs` | Draws the arena and characters as rectangles using a 1x1 texture |
 | `Camera.cs` | Fixed view that zooms to fit the arena |

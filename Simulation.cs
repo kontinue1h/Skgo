@@ -57,27 +57,35 @@ public static class Simulation
     {
         bool p1Hits = AttackLands(config, p1, p2);
         bool p2Hits = AttackLands(config, p2, p1);
-        if (p1Hits) p1.AttackHasHit = true;
-        if (p2Hits) p2.AttackHasHit = true;
-        if (p1Hits) ApplyHit(config.Attack, ref p2);
-        if (p2Hits) ApplyHit(config.Attack, ref p1);
+        // Read before applying hits: being hit clears the target's own charge.
+        Fixed64 p1Distance = AttackKnockback(config.Attack, p1);
+        Fixed64 p2Distance = AttackKnockback(config.Attack, p2);
+        if (p1Hits) p1.AttackResult = CharacterStates.IsGuarding(p2) ? AttackResult.Guarded : AttackResult.Hit;
+        if (p2Hits) p2.AttackResult = CharacterStates.IsGuarding(p1) ? AttackResult.Guarded : AttackResult.Hit;
+        if (p1Hits) ApplyHit(config.Attack, ref p2, p1Distance);
+        if (p2Hits) ApplyHit(config.Attack, ref p1, p2Distance);
     }
 
     /// <summary>An attack reaches forward from the front of the attacker's rectangle.</summary>
     private static bool AttackLands(GameConfig config, in Character attacker, in Character target)
     {
-        if (attacker.AttackHasHit || !CharacterStates.IsAttackActive(config.Attack, attacker)) return false;
+        if (attacker.AttackResult != AttackResult.None || !CharacterStates.IsAttackActive(config.Attack, attacker)) return false;
         return InReach(config, attacker, target, config.Attack.Reach);
     }
 
-    private static void ApplyHit(AttackConfig attack, ref Character target)
+    /// <summary>Rises evenly from Knockback for a tap to ChargedKnockback at full charge.</summary>
+    private static Fixed64 AttackKnockback(AttackConfig attack, in Character attacker) =>
+        attack.Knockback
+        + (attack.ChargedKnockback - attack.Knockback) * CharacterStates.ChargeFraction(attack, attacker);
+
+    private static void ApplyHit(AttackConfig attack, ref Character target, Fixed64 distance)
     {
         if (CharacterStates.IsGuarding(target))
         {
             CharacterStates.Enter(ref target, CharacterState.GuardStun);
             return;
         }
-        KnockBack(ref target, attack.Knockback, attack.KnockbackGain);
+        KnockBack(ref target, distance, attack.KnockbackGain);
     }
 
     private static void KnockBack(ref Character target, Fixed64 distance, Fixed64 gain)
