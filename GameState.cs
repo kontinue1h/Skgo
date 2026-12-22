@@ -34,6 +34,8 @@ public enum CharacterState : byte
     Grappling,
     /// <summary>Trying to stop the point in the zone, to carry out the choice. The opponent is still <see cref="Grappled"/>.</summary>
     GrappleTiming,
+    /// <summary>Following the opponent after a successful grapple push.</summary>
+    PushFollow,
     /// <summary>Held by the opponent, who is <see cref="Grappling"/>.</summary>
     Grappled,
     /// <summary>Being pushed apart after a grapple swap or when two grabs clash.</summary>
@@ -75,6 +77,12 @@ public struct Character
 
     /// <summary>What this character will do when their time as the grappling player is up. Can change until then.</summary>
     public GrappleChoice GrappleChoice;
+
+    /// <summary>
+    /// How many times in a row the current grapple has been reversed. Kept on the grappling
+    /// player; 0 when the grapple came straight from a grab.
+    /// </summary>
+    public int GrappleReversals;
 
     /// <summary>The StateFrame at which the point was stopped in the timing challenge; 0 while it is moving.</summary>
     public int TimingStopFrame;

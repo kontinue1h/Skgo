@@ -56,8 +56,9 @@ dotnet run
 
 There are two ways to win a round:
 
-- **Ring-out:** the opponent's centre passes an edge of the arena. Only being knocked back can
-  cause it. Walking, dashing, lunging and being shoved all stop at the edge. If both characters go
+- **Ring-out:** the opponent's centre passes an edge of the arena. Being knocked back can
+  cause it, and so can failing a grapple near your own edge. Walking, dashing, lunging and being
+  shoved all stop at the edge. If both characters go
   out on the same frame, the round is a draw.
 - **Pin:** a choice in a [grapple](#grappling).
 
@@ -80,6 +81,7 @@ Characters always face each other, and either can be on either side.
   Holding guard takes priority over dashing.
 - **Shoving:** characters can't overlap. Walking or dashing into someone pushes both back equally,
   so a standing opponent is pushed at half speed. At an edge, whoever is against it stays put.
+  Someone being knocked back can't be shoved, so running into them never carries them further.
 
 ## Combat
 
@@ -129,19 +131,30 @@ runs out:
 | Choice | Outcome if it succeeds | Difficulty |
 |---|---|---|
 | Push | Knocks the opponent straight back like a hit; can ring them out | Normal |
-| Swap | Trades places with the opponent, then both are pushed apart | Harder |
-| Pin | Wins the round | Hardest; impossible until they have built up some knockback |
+| Swap | Trades places with the opponent, then both are pushed apart, neither ahead | Normal |
+| Pin | Wins the round | Hardest |
 
 **2. Stop the point.** A bar appears with a point sweeping back and forth. Pressing attack stops it.
 Stopping it in the green zone carries out the choice.
 
-- The zone is wider for easier choices, and widens with the opponent's knockback value. A heavier
-  opponent's knockback counts for less.
-- The zone is in a different place each time.
+- The point moves faster for harder choices, and slows down as the opponent's knockback value
+  rises. A heavier opponent's knockback counts for less.
+- The zone is the same size for every choice, but in a different place each time.
+- The point always crosses the bar the same number of times, so faster choices also give less time.
 - There is only one try. Missing, or never stopping the point, fails.
 
-**Failing reverses the grapple,** and so does making no choice. Both stay in place, but the opponent
-becomes the grappling player, with the full time to choose.
+**A push keeps your turn.** You follow the opponent a short way and can act slightly before them.
+Your attack beats theirs, but they still have time to guard it. The follow is always the same
+distance, so it keeps you close early in the round, but not once their knockback value sends them
+further.
+
+**Failing reverses the grapple,** and so does making no choice. The opponent becomes the
+grappling player, with the full time to choose. A grapple can be reversed twice in a row; the next
+failure pushes both apart instead, so a grapple always ends.
+
+**Prototype, on by default:** with `grab.failShifts` on, a failure also slides both characters a
+short way toward the side of whoever failed. If that takes the player who failed past the edge, they
+are rung out. This makes grappling with your back to the edge risky.
 
 Only new presses count in both parts, so a button still held from before does nothing. The current
 choice is shown above the grappling character. This is debug text, and the final game needs a clear
@@ -164,9 +177,15 @@ keep the slowdown small next to the gains. Lunges and the push from a blocked at
 ## Playing alone and debugging
 
 **The AI** plays P2 when switched on with Tab. It is a sparring partner for prototyping, not a
-serious opponent. It approaches, attacks, charges, guards, backs off and grabs at random, and
-usually guards when it sees a charge. In a grapple it pushes half the time and otherwise swaps or
-pins, then aims for the middle of the zone but can be a few frames off.
+serious opponent. It approaches, attacks, charges, guards, backs off and grabs at random, but:
+
+- The more you attack, the more it guards. This fades when you stop, so mix in grabs.
+- After blocking or seeing you miss nearby, it usually hits back while you recover. If a blocked
+  charge gives it enough time, it charges its own attack or grabs.
+- It usually guards when it sees a charge, and after being hit.
+
+In a grapple it pushes half the time and otherwise swaps or pins, then aims for the middle of the
+zone but can be a few frames off.
 
 **The debug view** draws characters as rectangles:
 
@@ -230,7 +249,7 @@ and comments are allowed.
 | `attack.maxChargeFrames` | Longest an attack can be charged; 0 turns charging off |
 | `attack.knockback`, `attack.chargedKnockback` | How far a hit sends a target with no knockback built up, uncharged and at full charge |
 | `attack.knockbackGain` | How much each hit adds to the target's knockback value |
-| `attack.hitstunFrames` | How long a hit target can't act; also used for a grapple push |
+| `attack.hitstunFrames` | How long a hit or grapple-pushed target can't act. Keep it short enough that a hit on the last active frame leaves the attacker no more than `attack.startupFrames` ahead, or attacks chain into guaranteed combos |
 
 ### Guard
 
@@ -243,25 +262,28 @@ and comments are allowed.
 
 | Field | Meaning |
 |---|---|
-| `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab; the recovery also follows a grapple push |
+| `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab |
 | `grab.reach` | How far a grab extends from the front of the grabber |
 | `grab.grappleFrames` | How long the grappling player has to choose |
+| `grab.maxReversals` | How many times in a row a grapple can be reversed before a failure breaks both apart |
+| `grab.failShifts` | Prototype: `true` if a failed grapple shifts both characters toward the side of whoever failed |
+| `grab.failShiftDistance`, `grab.failShiftFrames` | How far they shift, and how long it takes |
 | `grab.pushDistance` | How far a push sends a target with no knockback built up |
+| `grab.pushFollow` | How far the grappling player follows a pushed opponent |
+| `grab.pushRecoveryFrames` | How long until they can act after a push; the smaller it is next to `attack.hitstunFrames`, the bigger their advantage |
 | `grab.knockbackGain` | How much each push adds to the target's knockback value |
-| `grab.breakFrames`, `grab.breakPush` | After a swap or clashing grabs: how long both are pushed apart, and how far |
+| `grab.breakFrames`, `grab.breakPush` | After a swap, too many reversals or clashing grabs: how long both are pushed apart, and how far |
 
 ### Timing challenge
 
-Zones are fractions of the bar, so 0.25 is a quarter of it.
-
 | Field | Meaning |
 |---|---|
-| `timing.sweepFrames` | How long the point takes to cross the bar once; lower is harder |
-| `timing.sweeps` | How many times it crosses before the attempt fails |
+| `timing.zone` | Size of the zone, as a fraction of the bar |
+| `timing.pushSweepFrames`, `timing.swapSweepFrames`, `timing.pinSweepFrames` | How long the point takes to cross the bar once for each choice, against an opponent with no knockback; lower is harder |
+| `timing.sweepFramesPerKnockback` | How much each point of the opponent's knockback value adds to that |
+| `timing.maxSweepFrames` | The slowest it can get |
+| `timing.sweeps` | How many times the point crosses the bar before the attempt fails |
 | `timing.stopFrames` | How long the stopped point is shown before the result |
-| `timing.pushZone`, `timing.swapZone`, `timing.pinZone` | Zone for each choice against an opponent with no knockback; below 0 means they need some first |
-| `timing.zonePerKnockback` | How much each point of the opponent's knockback value adds to the zone |
-| `timing.maxZone` | The widest the zone can get |
 
 ## How the code works
 

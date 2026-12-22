@@ -107,18 +107,24 @@ public sealed record GameConfig
         Require(Grab.Reach >= Fixed64.Zero, "grab.reach can't be negative");
         Require(Grab.GrappleFrames is >= 1 and <= MaxFrames, "grab.grappleFrames must be 1 to 10000");
         Require(Grab.PushDistance >= Fixed64.Zero, "grab.pushDistance can't be negative");
+        Require(Grab.MaxReversals is >= 0 and <= MaxFrames, "grab.maxReversals must be 0 to 10000");
+        Require(Grab.PushFollow >= Fixed64.Zero, "grab.pushFollow can't be negative");
+        Require(Grab.PushRecoveryFrames is >= 2 and <= MaxFrames, "grab.pushRecoveryFrames must be 2 to 10000");
+        Require(Grab.FailShiftDistance >= Fixed64.Zero, "grab.failShiftDistance can't be negative");
+        Require(Grab.FailShiftFrames >= 1 && Grab.FailShiftFrames < Grab.GrappleFrames,
+            "grab.failShiftFrames must be at least 1 and less than grab.grappleFrames");
         Require(Grab.BreakFrames is >= 2 and <= MaxFrames, "grab.breakFrames must be 2 to 10000");
         Require(Grab.BreakPush >= Fixed64.Zero, "grab.breakPush can't be negative");
         Require(Grab.KnockbackGain >= Fixed64.Zero, "grab.knockbackGain can't be negative");
-        Require(Timing.SweepFrames is >= 2 and <= MaxFrames, "timing.sweepFrames must be 2 to 10000");
+        Require(Timing.Zone > Fixed64.Zero && Timing.Zone <= Fixed64.One, "timing.zone must be more than 0, up to 1");
         Require(Timing.Sweeps is >= 1 and <= 100, "timing.sweeps must be 1 to 100");
         Require(Timing.StopFrames is >= 0 and <= MaxFrames, "timing.stopFrames must be 0 to 10000");
-        Require(Timing.MaxZone > Fixed64.Zero && Timing.MaxZone <= Fixed64.One, "timing.maxZone must be more than 0, up to 1");
-        Require(IsZone(Timing.PushZone), "timing.pushZone must be -10 to 1");
-        Require(IsZone(Timing.SwapZone), "timing.swapZone must be -10 to 1");
-        Require(IsZone(Timing.PinZone), "timing.pinZone must be -10 to 1");
-        Require(Timing.ZonePerKnockback >= Fixed64.Zero && Timing.ZonePerKnockback <= Fixed64.One,
-            "timing.zonePerKnockback must be 0 to 1");
+        Require(Timing.MaxSweepFrames is >= 2 and <= MaxFrames, "timing.maxSweepFrames must be 2 to 10000");
+        Require(IsSweep(Timing.PushSweepFrames), "timing.pushSweepFrames must be 2 to timing.maxSweepFrames");
+        Require(IsSweep(Timing.SwapSweepFrames), "timing.swapSweepFrames must be 2 to timing.maxSweepFrames");
+        Require(IsSweep(Timing.PinSweepFrames), "timing.pinSweepFrames must be 2 to timing.maxSweepFrames");
+        Require(Timing.SweepFramesPerKnockback >= Fixed64.Zero && Timing.SweepFramesPerKnockback <= (Fixed64)100,
+            "timing.sweepFramesPerKnockback must be 0 to 100");
         Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
         Require(Round.StartDistance >= Character.Width,
             "round.startDistance must be at least character.width, or the characters start overlapping");
@@ -126,7 +132,7 @@ public sealed record GameConfig
             "arena.width must be at least round.startDistance + character.width, so both characters fit");
     }
 
-    private static bool IsZone(Fixed64 zone) => zone >= (Fixed64)(-10) && zone <= Fixed64.One;
+    private bool IsSweep(int frames) => frames >= 2 && frames <= Timing.MaxSweepFrames;
 
     private static void Require(bool ok, string message)
     {
@@ -264,7 +270,7 @@ public sealed record GrabConfig
     public required int StartupFrames { get; init; }
     /// <summary>Frames during which it can connect.</summary>
     public required int ActiveFrames { get; init; }
-    /// <summary>Frames before the grabber can act, after a miss or a push.</summary>
+    /// <summary>Frames before the grabber can act after a miss.</summary>
     public required int RecoveryFrames { get; init; }
 
     /// <summary>Pixels the grab extends from the front of the grabber's rectangle.</summary>
@@ -275,6 +281,22 @@ public sealed record GrabConfig
     /// mind, until it runs out. A reversal gives the opponent the same time.
     /// </summary>
     public required int GrappleFrames { get; init; }
+    /// <summary>
+    /// How many times in a row a grapple can be reversed. The next failure breaks both apart, so
+    /// a grapple always ends.
+    /// </summary>
+    public required int MaxReversals { get; init; }
+
+    /// <summary>
+    /// Prototype: a failed grapple shifts both characters toward the side of the one who failed,
+    /// which can ring them out.
+    /// </summary>
+    public required bool FailShifts { get; init; }
+    /// <summary>Pixels both characters shift.</summary>
+    public required Fixed64 FailShiftDistance { get; init; }
+    /// <summary>How long the shift takes, at the start of the new grappling player's turn.</summary>
+    public required int FailShiftFrames { get; init; }
+
     /// <summary>Frames neither can act for while being pushed apart by a break.</summary>
     public required int BreakFrames { get; init; }
     /// <summary>Pixels a break pushes each character back. Stops at the arena's edge.</summary>
@@ -282,35 +304,44 @@ public sealed record GrabConfig
 
     /// <summary>Pixels a grapple push sends a target with no knockback built up.</summary>
     public required Fixed64 PushDistance { get; init; }
+    /// <summary>
+    /// Pixels the grappler follows a pushed opponent. The same at any knockback, so the gap left
+    /// grows as the opponent's knockback builds up.
+    /// </summary>
+    public required Fixed64 PushFollow { get; init; }
+    /// <summary>
+    /// Frames before the grappler can act after a push. The target is in hitstun for
+    /// attack.hitstunFrames, so the difference is the grappler's advantage.
+    /// </summary>
+    public required int PushRecoveryFrames { get; init; }
     /// <summary>Pixels each grapple push adds to how far later hits and pushes send the target.</summary>
     public required Fixed64 KnockbackGain { get; init; }
 
     [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
 }
 
-/// <summary>
-/// The timing challenge that decides whether a grapple choice succeeds. Zones are fractions of the
-/// bar: 0.25 is a quarter of it.
-/// </summary>
+/// <summary>The timing challenge that decides whether a grapple choice succeeds.</summary>
 public sealed record TimingConfig
 {
-    /// <summary>Frames the point takes to cross the bar once. Lower is faster and harder.</summary>
-    public required int SweepFrames { get; init; }
-    /// <summary>How many times it crosses before the attempt fails by itself.</summary>
+    /// <summary>Size of the zone as a fraction of the bar, the same for every choice.</summary>
+    public required Fixed64 Zone { get; init; }
+
+    /// <summary>
+    /// Frames the point takes to cross the bar once, for each choice, against an opponent with no
+    /// knockback. Lower is faster and harder.
+    /// </summary>
+    public required int PushSweepFrames { get; init; }
+    public required int SwapSweepFrames { get; init; }
+    public required int PinSweepFrames { get; init; }
+    /// <summary>How many frames each pixel of the opponent's knockback adds to a crossing.</summary>
+    public required Fixed64 SweepFramesPerKnockback { get; init; }
+    /// <summary>The slowest a crossing can get.</summary>
+    public required int MaxSweepFrames { get; init; }
+
+    /// <summary>How many times the point crosses the bar before the attempt fails by itself.</summary>
     public required int Sweeps { get; init; }
     /// <summary>How long the stopped point is shown before the result happens.</summary>
     public required int StopFrames { get; init; }
-
-    /// <summary>Zone for each choice against an opponent with no knockback. Negative means they need some first.</summary>
-    public required Fixed64 PushZone { get; init; }
-    public required Fixed64 SwapZone { get; init; }
-    public required Fixed64 PinZone { get; init; }
-    /// <summary>How much each pixel of the opponent's knockback adds to the zone.</summary>
-    public required Fixed64 ZonePerKnockback { get; init; }
-    /// <summary>The widest the zone can get.</summary>
-    public required Fixed64 MaxZone { get; init; }
-
-    [JsonIgnore] public int TotalFrames => SweepFrames * Sweeps;
 }
 
 public sealed record RoundConfig

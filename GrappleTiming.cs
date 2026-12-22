@@ -4,61 +4,72 @@ namespace skgo;
 
 /// <summary>
 /// The grapple's timing challenge: a point sweeps back and forth along a bar, and the grappling
-/// player must stop it inside a zone. Holds no data. Positions on the bar go from 0 to 1.
+/// player must stop it inside a zone. Worked out from the state whenever it is needed, never
+/// stored. Positions on the bar go from 0 to 1.
 /// </summary>
-public static class GrappleTiming
+public readonly struct GrappleTiming
 {
     /// <summary>The zone never starts closer than this to where the point starts, so there is time to react.</summary>
-    private static readonly Fixed64 EarliestZoneStart = Fixed64.One / (Fixed64)4;
+    private static readonly Fixed64 EarliestZoneStart = Fixed64.One / (Fixed64)6;
 
-    public static bool IsStopped(in Character grappler) => grappler.TimingStopFrame > 0;
-
+    /// <summary>Frames the point takes to cross the bar once.</summary>
+    public readonly int SweepFrames;
+    /// <summary>Frames until the attempt fails by itself: the same number of crossings at any speed.</summary>
+    public readonly int TotalFrames;
+    public readonly Fixed64 ZoneStart;
+    public readonly Fixed64 ZoneEnd;
+    /// <summary>Whether the player has stopped the point.</summary>
+    public readonly bool IsStopped;
     /// <summary>Where the point is, or where it was stopped.</summary>
-    public static Fixed64 Point(TimingConfig timing, in Character grappler) =>
-        PointAt(timing, IsStopped(grappler) ? grappler.TimingStopFrame : grappler.StateFrame);
+    public readonly Fixed64 Point;
 
-    public static Fixed64 PointAt(TimingConfig timing, int frame)
-    {
-        int there = timing.SweepFrames;
-        int phase = frame % (there * 2);
-        return (Fixed64)(phase <= there ? phase : there * 2 - phase) / (Fixed64)there;
-    }
-
-    /// <summary>
-    /// The zone for the current attempt. It is wider for easier choices and the more knockback the
-    /// opponent has built up; a width of 0 means the attempt can't succeed. Its place on the bar
-    /// changes every attempt, but is worked out from the frame the attempt started on, so it
-    /// needs no random numbers and every machine agrees on it.
-    /// </summary>
-    public static (Fixed64 Start, Fixed64 Width) Zone(GameConfig config, in GameState state)
+    /// <summary>The challenge in progress. One of the characters must be in GrappleTiming.</summary>
+    public GrappleTiming(GameConfig config, in GameState state)
     {
         bool isP1 = state.P1.State == CharacterState.GrappleTiming;
         Character grappler = isP1 ? state.P1 : state.P2;
         Character target = isP1 ? state.P2 : state.P1;
 
-        Fixed64 width = ZoneWidth(config, grappler.GrappleChoice, target.Knockback, isP1 ? config.Weight.P2 : config.Weight.P1);
-        Fixed64 latestStart = Fixed64.One - width;
+        SweepFrames = GetSweepFrames(
+            config, grappler.GrappleChoice, target.Knockback, isP1 ? config.Weight.P2 : config.Weight.P1);
+        TotalFrames = SweepFrames * config.Timing.Sweeps;
+
+        // The zone's place changes every attempt, but is worked out from the frame the attempt
+        // started on, so it needs no random numbers and every machine agrees on it.
+        Fixed64 latestStart = Fixed64.One - config.Timing.Zone;
         Fixed64 earliestStart = FixedMath.Min(EarliestZoneStart, latestStart);
-        Fixed64 start = earliestStart + (latestStart - earliestStart) * Scatter(state.Frame - grappler.StateFrame);
-        return (start, width);
+        ZoneStart = earliestStart + (latestStart - earliestStart) * Scatter(state.Frame - grappler.StateFrame);
+        ZoneEnd = ZoneStart + config.Timing.Zone;
+
+        IsStopped = grappler.TimingStopFrame > 0;
+        Point = PointAt(IsStopped ? grappler.TimingStopFrame : grappler.StateFrame, SweepFrames);
     }
 
-    /// <summary>A heavier target's knockback counts for less, just as it moves them less.</summary>
-    public static Fixed64 ZoneWidth(GameConfig config, GrappleChoice choice, Fixed64 knockback, Fixed64 targetWeight)
+    public bool IsInZone => Point >= ZoneStart && Point <= ZoneEnd;
+
+    /// <summary>
+    /// Harder choices sweep faster. The opponent's knockback slows every choice down, but a
+    /// heavier opponent's counts for less, just as it moves them less.
+    /// </summary>
+    public static int GetSweepFrames(GameConfig config, GrappleChoice choice, Fixed64 knockback, Fixed64 targetWeight)
     {
         TimingConfig timing = config.Timing;
-        Fixed64 zone = choice switch
+        int frames = choice switch
         {
-            GrappleChoice.Push => timing.PushZone,
-            GrappleChoice.Swap => timing.SwapZone,
-            _ => timing.PinZone,
+            GrappleChoice.Push => timing.PushSweepFrames,
+            GrappleChoice.Swap => timing.SwapSweepFrames,
+            _ => timing.PinSweepFrames,
         };
-        zone += timing.ZonePerKnockback * knockback * config.Weight.KnockbackTakenFactor(targetWeight);
-        return FixedMath.Max(Fixed64.Zero, FixedMath.Min(zone, timing.MaxZone));
+        Fixed64 slowed = (Fixed64)frames
+            + timing.SweepFramesPerKnockback * knockback * config.Weight.KnockbackTakenFactor(targetWeight);
+        return (int)FixedMath.Min(slowed, (Fixed64)timing.MaxSweepFrames);
     }
 
-    public static bool IsInZone(Fixed64 point, (Fixed64 Start, Fixed64 Width) zone) =>
-        zone.Width > Fixed64.Zero && point >= zone.Start && point <= zone.Start + zone.Width;
+    public static Fixed64 PointAt(int frame, int sweepFrames)
+    {
+        int phase = frame % (sweepFrames * 2);
+        return (Fixed64)(phase <= sweepFrames ? phase : sweepFrames * 2 - phase) / (Fixed64)sweepFrames;
+    }
 
     /// <summary>Turns a number into an unrelated-looking one from 0 up to, but not including, 1.</summary>
     private static Fixed64 Scatter(int seed)

@@ -83,7 +83,7 @@ public static class Simulation
     /// <summary>A round won by a pin rather than a ring-out: it ends with the grapple still on.</summary>
     public static bool IsPin(in GameState state) =>
         state.Result != RoundResult.None
-        && (CharacterStates.IsGrappler(state.P1) || CharacterStates.IsGrappler(state.P2));
+        && (state.P1.State == CharacterState.GrappleTiming || state.P2.State == CharacterState.GrappleTiming);
 
     private static void FlipDirections(ref Character c)
     {
@@ -204,6 +204,7 @@ public static class Simulation
 
         if (grappler.State == CharacterState.Grappling)
         {
+            ShiftAfterFailure(config.Grab, ref grappler, ref target);
             Decide(config.Grab, ref grappler, ref target, pressed);
             return RoundResult.None;
         }
@@ -211,7 +212,7 @@ public static class Simulation
         switch (AttemptTiming(config, state, ref grappler, pressed))
         {
             case Attempt.Failed:
-                Reverse(ref grappler, ref target);
+                FailGrapple(config.Grab, ref grappler, ref target);
                 return RoundResult.None;
             case Attempt.Succeeded when grappler.GrappleChoice == GrappleChoice.Pin:
                 return isP1 ? RoundResult.P1Wins : RoundResult.P2Wins; // Both stay in the grapple while the result is shown.
@@ -245,11 +246,13 @@ public static class Simulation
 
         if (choice == GrappleChoice.None)
         {
-            Reverse(ref grappler, ref target);
+            FailGrapple(grab, ref grappler, ref target);
             return;
         }
+        int reversals = grappler.GrappleReversals;
         CharacterStates.Enter(ref grappler, CharacterState.GrappleTiming);
         grappler.GrappleChoice = choice;
+        grappler.GrappleReversals = reversals;
     }
 
     private enum Attempt { Running, Succeeded, Failed }
@@ -260,17 +263,15 @@ public static class Simulation
     /// </summary>
     private static Attempt AttemptTiming(GameConfig config, in GameState state, ref Character grappler, Buttons pressed)
     {
-        TimingConfig timing = config.Timing;
-        if (!GrappleTiming.IsStopped(grappler))
+        if (grappler.TimingStopFrame == 0)
         {
-            if ((pressed & Buttons.Attack) != 0) grappler.TimingStopFrame = grappler.StateFrame;
-            else return grappler.StateFrame >= timing.TotalFrames ? Attempt.Failed : Attempt.Running;
+            if ((pressed & Buttons.Attack) == 0)
+                return grappler.StateFrame >= new GrappleTiming(config, state).TotalFrames ? Attempt.Failed : Attempt.Running;
+            grappler.TimingStopFrame = grappler.StateFrame;
         }
-        if (grappler.StateFrame < grappler.TimingStopFrame + timing.StopFrames) return Attempt.Running;
+        if (grappler.StateFrame < grappler.TimingStopFrame + config.Timing.StopFrames) return Attempt.Running;
 
-        return GrappleTiming.IsInZone(GrappleTiming.Point(timing, grappler), GrappleTiming.Zone(config, state))
-            ? Attempt.Succeeded
-            : Attempt.Failed;
+        return new GrappleTiming(config, state).IsInZone ? Attempt.Succeeded : Attempt.Failed;
     }
 
     private static void PushOrSwap(
@@ -283,19 +284,38 @@ public static class Simulation
             return;
         }
         KnockBack(config.Weight, grapplerWeight, targetWeight, ref target, config.Grab.PushDistance, config.Grab.KnockbackGain);
-        // The grappler goes through the grab's recovery, so a push doesn't lead to a free hit.
-        CharacterStates.Enter(ref grappler, CharacterState.Grab);
-        grappler.StateFrame = config.Grab.StartupFrames + config.Grab.ActiveFrames;
+        CharacterStates.Enter(ref grappler, CharacterState.PushFollow);
     }
 
     /// <summary>
     /// The grapple stays in place, but the target becomes the grappling player with a full turn
     /// to choose. For making no choice, or failing the timing challenge.
     /// </summary>
-    private static void Reverse(ref Character grappler, ref Character target)
+    private static void FailGrapple(GrabConfig grab, ref Character grappler, ref Character target)
     {
+        if (grappler.GrappleReversals >= grab.MaxReversals)
+        {
+            BreakApart(ref grappler, ref target);
+            return;
+        }
+        int reversals = grappler.GrappleReversals + 1;
         CharacterStates.Enter(ref grappler, CharacterState.Grappled);
         CharacterStates.Enter(ref target, CharacterState.Grappling);
+        target.GrappleReversals = reversals;
+    }
+
+    /// <summary>
+    /// Prototype: after a reversal, slides both characters toward the side of the one who failed.
+    /// Unlike shoving, it doesn't stop at the arena's edge, so it can ring them out.
+    /// </summary>
+    private static void ShiftAfterFailure(GrabConfig grab, ref Character grappler, ref Character failed)
+    {
+        if (!grab.FailShifts || grappler.GrappleReversals == 0 || grappler.StateFrame > grab.FailShiftFrames) return;
+
+        Fixed64 step = grab.FailShiftDistance / (Fixed64)grab.FailShiftFrames;
+        if (failed.Position.X < grappler.Position.X) step = -step;
+        MoveX(ref grappler, step);
+        MoveX(ref failed, step);
     }
 
     private static void BreakApart(ref Character a, ref Character b)
@@ -342,7 +362,13 @@ public static class Simulation
         Fixed64 overlap = config.Character.Width - (right.Position.X - left.Position.X);
         if (overlap <= Fixed64.Zero) return;
 
-        Fixed64 leftPush = overlap * FixedMathUtil.Half;
+        // Someone being knocked back can't be shoved, or it would carry them further than the hit
+        // did, even out of the arena. The other gives way instead.
+        bool leftFixed = left.State == CharacterState.Hitstun;
+        bool rightFixed = right.State == CharacterState.Hitstun;
+        Fixed64 leftPush = leftFixed == rightFixed ? overlap * FixedMathUtil.Half
+            : leftFixed ? Fixed64.Zero
+            : overlap;
         Fixed64 rightPush = overlap - leftPush;
         Fixed64 leftRoom = RoomLeft(config.Arena, left);
         Fixed64 rightRoom = RoomRight(config.Arena, right);

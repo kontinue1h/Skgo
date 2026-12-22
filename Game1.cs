@@ -163,12 +163,12 @@ public class Game1 : Game
         return $"{name} grapple: toward = push, away = swap, grab = pin  ({grab.GrappleFrames - grappler.StateFrame})";
     }
 
-    private void DrawTimingBar(in Character c)
+    private void DrawTimingBar()
     {
-        if (c.State != CharacterState.GrappleTiming) return;
+        if (_state.P1.State != CharacterState.GrappleTiming && _state.P2.State != CharacterState.GrappleTiming) return;
         const int width = 480, height = 28;
         var bar = new Rectangle((GraphicsDevice.Viewport.Width - width) / 2, GraphicsDevice.Viewport.Height / 5, width, height);
-        _debug.DrawTimingBar(_spriteBatch, _config, _state, c, bar);
+        _debug.DrawTimingBar(_spriteBatch, _config, _state, bar);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -195,8 +195,7 @@ public class Game1 : Game
         {
             DrawGrappleChoice(_state.P1);
             DrawGrappleChoice(_state.P2);
-            DrawTimingBar(_state.P1);
-            DrawTimingBar(_state.P2);
+            DrawTimingBar();
         }
         if (_state.Result == RoundResult.None && GrappleText(_state, _config.Grab) is string grappleText)
             _spriteBatch.DrawString(_spriteFont, grappleText, new Vector2(5,65), Color.White);

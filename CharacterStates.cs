@@ -45,6 +45,9 @@ public static class CharacterStates
             case CharacterState.Grab:
                 if (c.StateFrame >= config.Grab.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
+            case CharacterState.PushFollow:
+                if (c.StateFrame >= config.Grab.PushRecoveryFrames) UpdateFree(ref c, pressed, doubleTap);
+                break;
             case CharacterState.GrappleBreak:
                 if (c.StateFrame >= config.Grab.BreakFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
@@ -63,6 +66,7 @@ public static class CharacterStates
         c.AttackCharge = 0;
         c.AttackHasLanded = false;
         c.GrappleChoice = GrappleChoice.None;
+        c.GrappleReversals = 0;
         c.TimingStopFrame = 0;
     }
 
@@ -76,6 +80,9 @@ public static class CharacterStates
             ByCharge(config.Attack, c, config.Attack.Lunge, config.Attack.ChargedLunge) / (Fixed64)config.Attack.ActiveFrames,
         CharacterState.Hitstun => -SlideDistance(c.HitDistance, c.StateFrame, config.Attack.HitstunFrames),
         CharacterState.GuardStun => -SlideDistance(config.Guard.Push, c.StateFrame, config.Guard.StunFrames),
+        // Steady, so it doesn't catch up with the opponent, whose slide starts fast. It starts on
+        // frame 1, because the push happens after movement on frame 0.
+        CharacterState.PushFollow => config.Grab.PushFollow / (Fixed64)(config.Grab.PushRecoveryFrames - 1),
         CharacterState.GrappleBreak => -SlideDistance(config.Grab.BreakPush, c.StateFrame, config.Grab.BreakFrames),
         _ => Fixed64.Zero,
     };
@@ -97,7 +104,7 @@ public static class CharacterStates
     /// How long the current attack lasts, not counting time spent charging. Recovery rises evenly
     /// from RecoveryFrames to ChargedRecoveryFrames with the charge, whether or not it lands.
     /// </summary>
-    private static int AttackFrames(AttackConfig attack, in Character c)
+    public static int AttackFrames(AttackConfig attack, in Character c)
     {
         int recovery = attack.RecoveryFrames;
         if (attack.MaxChargeFrames > 0)

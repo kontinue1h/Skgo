@@ -1,5 +1,4 @@
 using System;
-using FixedMathSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -48,21 +47,19 @@ public sealed class DebugRenderer
     /// The timing challenge: a bar with the zone in green and the point in white. Once stopped,
     /// the point turns yellow for a success or red for a failure.
     /// </summary>
-    public void DrawTimingBar(SpriteBatch spriteBatch, GameConfig config, in GameState state, in Character grappler, Rectangle bar)
+    public void DrawTimingBar(SpriteBatch spriteBatch, GameConfig config, in GameState state, Rectangle bar)
     {
-        var zone = GrappleTiming.Zone(config, state);
-        Fixed64 point = GrappleTiming.Point(config.Timing, grappler);
-        Color pointColor = !GrappleTiming.IsStopped(grappler) ? Color.White
-            : GrappleTiming.IsInZone(point, zone) ? Color.Yellow : Color.Red;
+        var timing = new GrappleTiming(config, state);
+        Color pointColor = !timing.IsStopped ? Color.White : timing.IsInZone ? Color.Yellow : Color.Red;
 
         var border = bar;
         border.Inflate(3, 3);
         spriteBatch.Draw(_pixel, border, Color.White);
         spriteBatch.Draw(_pixel, bar, Color.Black);
-        int zoneStart = (int)MathF.Round((float)zone.Start * bar.Width);
-        int zoneEnd = (int)MathF.Round((float)(zone.Start + zone.Width) * bar.Width);
+        int zoneStart = (int)MathF.Round((float)timing.ZoneStart * bar.Width);
+        int zoneEnd = (int)MathF.Round((float)timing.ZoneEnd * bar.Width);
         spriteBatch.Draw(_pixel, new Rectangle(bar.X + zoneStart, bar.Y, zoneEnd - zoneStart, bar.Height), Color.Green);
-        int x = bar.X + (int)MathF.Round((float)point * bar.Width);
+        int x = bar.X + (int)MathF.Round((float)timing.Point * bar.Width);
         spriteBatch.Draw(_pixel, new Rectangle(x - 2, bar.Y - 8, 5, bar.Height + 16), pointColor);
     }
 

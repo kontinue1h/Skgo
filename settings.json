@@ -4,7 +4,7 @@
     "width": 550
   },
   "character": {
-    "width": 150,
+    "width": 125,
     "height": 150,
     "walkSpeed": 1.5 
   },
@@ -20,7 +20,7 @@
   "dash": {
     "doubleTapFrames": 12, // longest gap between the two presses
     "frames": 7,
-    "recoveryFrames": 5 , // standing still after a dash, unable to act or guard
+    "recoveryFrames": 3, // standing still after a dash, unable to act or guard
     "towardDistance": 70,
     "awayDistance": 70,
     "startsGrapple": false // prototype: dashing into the opponent grapples them
@@ -29,11 +29,11 @@
     "startupFrames": 5,
     "activeFrames": 3,
     "recoveryFrames": 12,
-    "chargedRecoveryFrames": 27, // the same at full charge
-    "reach": 60,
+    "chargedRecoveryFrames": 25, // the same at full charge
+    "reach": 30,
     "lunge": 30,             // step forward while the attack is active
     "chargedLunge": 70,      // the same at full charge
-    "hitstunFrames": 20,
+    "hitstunFrames": 18,
     "knockback": 40,         // distance of the first hit, uncharged
     "chargedKnockback": 120, // the same at full charge
     "maxChargeFrames": 45,   // 0 turns charging off
@@ -49,22 +49,28 @@
     "recoveryFrames": 20,
     "reach": 30,
     "grappleFrames": 60, // time to choose push, swap or pin before being reversed
-    "breakFrames": 12,    // both pushed apart: after a swap, or when grabs clash
+    "maxReversals": 2,   // reversals in a row before the next failure breaks both apart
+    "failShifts": true, // prototype: failing shifts both toward the side of whoever failed
+    "failShiftDistance": 40,
+    "failShiftFrames": 10,
+    "breakFrames": 12,    // both pushed apart: after a swap, too many reversals, or when grabs clash
     "breakPush": 15,
     "pushDistance": 60,
+    "pushFollow": 50,         // how far the grappler follows, at any knockback
+    "pushRecoveryFrames": 14, // the opponent is stunned for attack.hitstunFrames (18), so this is 4 ahead
     "knockbackGain": 20
   },
   "timing": {
     // Grapple timing challenge: stop the point inside the zone.
-    "sweepFrames": 40, // time to cross the bar once; lower is harder
-    "sweeps": 2,       // crossings before it fails by itself
-    "stopFrames": 40,  // how long the stopped point is shown
-    // Zone widths, as fractions of the bar, against an opponent with no knockback.
-    "pushZone": 0.35,
-    "swapZone": 0.2,
-    "pinZone": -0.15,  // below 0: impossible until they have built up some knockback
-    "zonePerKnockback": 0.003,
-    "maxZone": 0.7
+    "zone": 0.05, // size of the zone as a fraction of the bar
+    // Time for the point to cross the bar once, against an opponent with no knockback. Lower is harder.
+    "pushSweepFrames": 45,
+    "swapSweepFrames": 45,
+    "pinSweepFrames": 15,
+    "sweepFramesPerKnockback": 0.3, // the more knockback they have built up, the slower it gets
+    "maxSweepFrames": 100,
+    "sweeps": 2, // how many times it crosses before the attempt fails
+    "stopFrames": 40   // how long the stopped point is shown
   },
   "round": {
     "startDistance": 200, // between the characters' centres

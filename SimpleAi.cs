@@ -16,7 +16,17 @@ public sealed class SimpleAi
     /// <summary>The most frames the AI can be off by in the timing challenge.</summary>
     private const int TimingError = 7;
 
+    /// <summary>How often it takes a punish there is enough time for. Out of 100.</summary>
+    private const int PunishChance = 85;
+
+    /// <summary>The most it will expect an attack, so that guarding is never certain. Out of 100.</summary>
+    private const int MaxExpectAttack = 80;
+
     private uint _random;
+
+    /// <summary>How likely it thinks an attack is, from what the opponent has been doing. Out of 100.</summary>
+    private int _expectAttack;
+    private int _fadeFrames;
 
     // The current plan: buttons to hold, for how many more frames. Every plan ends with one
     // frame of nothing held, so the next one counts as a new press.
@@ -25,6 +35,8 @@ public sealed class SimpleAi
     /// <summary>Frames left of a dash's press, release, press; 0 when not dashing.</summary>
     private int _dashFramesLeft;
     private Buttons _dashDirection;
+    /// <summary>Walking in from a distance, which stops on reaching attack range.</summary>
+    private bool _isApproaching;
 
     /// <param name="seed">Any number but 0.</param>
     public SimpleAi(uint seed = 12345) => _random = seed == 0 ? 1 : seed;
@@ -43,9 +55,18 @@ public sealed class SimpleAi
         if (self.State is CharacterState.Grappling or CharacterState.Grappled)
             return NextGrappleInput(config, self);
 
+        WatchForAttacks(opponent);
+
+        Buttons punish = TryPunish(config, self, opponent);
+        if (punish != Buttons.None) return punish;
+
+        // Usually comes out of a hit guarding, in case another follows.
+        if (self.State == CharacterState.Hitstun && self.StateFrame == 0)
+            Plan(Chance(75) ? Buttons.Guard : Buttons.None, config.Attack.HitstunFrames + Range(5, 20));
+
         // Guard is the answer to a charged attack. Decided once per charge, and sometimes missed.
         if (CharacterStates.IsCharging(config.Attack, opponent)
-            && opponent.AttackCharge == ReactionFrames && Chance(70))
+            && opponent.AttackCharge == ReactionFrames && Chance(85))
             Plan(Buttons.Guard, config.Attack.MaxChargeFrames);
 
         if (_dashFramesLeft > 0)
@@ -53,6 +74,7 @@ public sealed class SimpleAi
             _dashFramesLeft--;
             return _dashFramesLeft == 1 ? Buttons.None : _dashDirection;
         }
+        if (_isApproaching && Gap(config, self, opponent) <= AttackRange(config)) _framesLeft = 0;
         if (_framesLeft > 0)
         {
             _framesLeft--;
@@ -88,13 +110,13 @@ public sealed class SimpleAi
     {
         if (self.StateFrame == 0)
         {
-            (Fixed64 start, Fixed64 width) = GrappleTiming.Zone(config, state);
-            Fixed64 middle = start + width / (Fixed64)2;
+            var timing = new GrappleTiming(config, state);
+            Fixed64 middle = (timing.ZoneStart + timing.ZoneEnd) / (Fixed64)2;
             int best = 1;
-            for (int frame = 1; frame <= config.Timing.SweepFrames; frame++)
+            for (int frame = 1; frame <= timing.SweepFrames; frame++)
             {
-                if (FixedMath.Abs(GrappleTiming.PointAt(config.Timing, frame) - middle)
-                    < FixedMath.Abs(GrappleTiming.PointAt(config.Timing, best) - middle)) best = frame;
+                if (FixedMath.Abs(GrappleTiming.PointAt(frame, timing.SweepFrames) - middle)
+                    < FixedMath.Abs(GrappleTiming.PointAt(best, timing.SweepFrames) - middle)) best = frame;
             }
             // A press made now takes effect on the next frame.
             Plan(Buttons.Attack, Math.Max(0, best + Range(-TimingError, TimingError) - 1));
@@ -104,14 +126,55 @@ public sealed class SimpleAi
         return Buttons.None;
     }
 
+    /// <summary>
+    /// Hits back on the first free frame after blocking, or when the opponent misses nearby.
+    /// Returns None if there is nothing to punish, or the chance was missed.
+    /// </summary>
+    private Buttons TryPunish(GameConfig config, in Character self, in Character opponent)
+    {
+        if (opponent.State != CharacterState.Attack || !CharacterStates.CanBeGrabbed(config.Attack, opponent))
+            return Buttons.None;
+
+        bool blocked = self.State == CharacterState.GuardStun;
+        if (blocked)
+        {
+            // Presses before the stun ends are lost, so wait for the exact frame.
+            if (self.StateFrame != config.Guard.StunFrames - 1) return Buttons.None;
+        }
+        else
+        {
+            bool isFree = self.State is CharacterState.Idle or CharacterState.Walk or CharacterState.Guard;
+            bool justNoticed = opponent.StateFrame == Math.Max(ReactionFrames, config.Attack.StartupFrames + config.Attack.ActiveFrames);
+            if (!isFree || !justNoticed || (self.Input & Buttons.Attack) != 0) return Buttons.None;
+        }
+
+        Fixed64 gap = Gap(config, self, opponent);
+        if (gap > AttackRange(config)) return Buttons.None;
+
+        // Frames to spare if the attack starts now and lands on its first active frame.
+        int spare = CharacterStates.AttackFrames(config.Attack, opponent) - opponent.StateFrame - config.Attack.StartupFrames - 2;
+        // Without enough time it is only a guess that they will attack again rather than guard.
+        if (!Chance(spare >= 0 ? PunishChance : _expectAttack)) return Buttons.None;
+
+        int extraForGrab = config.Grab.StartupFrames - config.Attack.StartupFrames;
+        if (spare >= extraForGrab && gap <= config.Grab.Reach && Chance(50)) return PlanNow(Buttons.Grab, 2);
+        // Charge for as long as is safe, leaving time for the lunge to connect.
+        int charge = Math.Min(spare - config.Attack.ActiveFrames, config.Attack.MaxChargeFrames);
+        return PlanNow(Buttons.Attack, charge > 0 ? config.Attack.StartupFrames + charge : 2);
+    }
+
     private void Choose(GameConfig config, in Character self, in Character opponent)
     {
-        Fixed64 gap = FixedMath.Abs(opponent.Position.X - self.Position.X) - config.Character.Width;
+        Fixed64 gap = Gap(config, self, opponent);
         int roll = Range(1, 100);
 
-        if (gap > config.Attack.Reach)
+        if (gap > AttackRange(config))
         {
-            if (roll <= 60) Plan(Buttons.Toward, Range(15, 35));
+            if (roll <= 60)
+            {
+                Plan(Buttons.Toward, Range(15, 35));
+                _isApproaching = true;
+            }
             else if (roll <= 75) PlanDash(Buttons.Toward);
             else if (roll <= 85) Plan(Buttons.None, Range(5, 25));
             else if (roll <= 93) Plan(Buttons.Away, Range(15, 25));
@@ -119,28 +182,59 @@ public sealed class SimpleAi
             return;
         }
 
-        bool opponentRecovering = CharacterStates.IsDashRecovering(config.Dash, opponent)
-            || (opponent.State == CharacterState.Attack && CharacterStates.CanBeGrabbed(config.Attack, opponent));
-        if (opponentRecovering && roll <= 70)
+        if (CharacterStates.IsDashRecovering(config.Dash, opponent) && roll <= 70)
         {
             Plan(Buttons.Attack, 2);
             return;
         }
 
-        if (roll <= 25) Plan(Buttons.Attack, 2);
-        else if (roll <= 35) Plan(Buttons.Attack, config.Attack.StartupFrames + Range(10, 45));
-        else if (roll <= 55) Plan(Buttons.Guard, Range(15, 35));
-        else if (roll <= 60) Plan(Buttons.Away, Range(15, 25));
-        else if (roll <= 65) PlanDash(Buttons.Away);
-        else if (roll <= 70) Plan(Buttons.None, Range(5, 15));
+        // The more the opponent has been attacking, the more it waits to block and punish.
+        if (Chance(Math.Max(25, _expectAttack)))
+        {
+            Plan(Buttons.Guard, Range(20, 45));
+            return;
+        }
+
+        if (roll <= 30) Plan(Buttons.Attack, 2);
+        else if (roll <= 42) Plan(Buttons.Attack, config.Attack.StartupFrames + Range(10, 45));
+        else if (roll <= 48) Plan(Buttons.Away, Range(15, 25));
+        else if (roll <= 54) PlanDash(Buttons.Away);
+        else if (roll <= 60) Plan(Buttons.None, Range(5, 15));
         else if (gap <= config.Grab.Reach) Plan(Buttons.Grab, 2);
         else Plan(Buttons.Toward, Range(5, 15)); // Close in for a grab.
+    }
+
+    /// <summary>Remembers how much the opponent attacks. Rises with each attack and fades over time.</summary>
+    private void WatchForAttacks(in Character opponent)
+    {
+        if (opponent.State == CharacterState.Attack && opponent.StateFrame == 0)
+            _expectAttack = Math.Min(MaxExpectAttack, _expectAttack + 20);
+        else if (_expectAttack > 0 && ++_fadeFrames >= 10)
+        {
+            _expectAttack--;
+            _fadeFrames = 0;
+        }
+    }
+
+    /// <summary>The space between the two rectangles.</summary>
+    private static Fixed64 Gap(GameConfig config, in Character self, in Character opponent) =>
+        FixedMath.Abs(opponent.Position.X - self.Position.X) - config.Character.Width;
+
+    /// <summary>The largest gap an uncharged attack can hit across, including its step forward.</summary>
+    private static Fixed64 AttackRange(GameConfig config) => config.Attack.Reach + config.Attack.Lunge;
+
+    /// <summary>Starts a plan on this frame, dropping whatever was planned.</summary>
+    private Buttons PlanNow(Buttons hold, int frames)
+    {
+        Plan(hold, frames - 1);
+        return hold;
     }
 
     private void Plan(Buttons hold, int frames)
     {
         _hold = hold;
         _framesLeft = frames;
+        _isApproaching = false;
         _dashFramesLeft = 0;
     }
 
