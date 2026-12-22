@@ -36,7 +36,7 @@ public readonly struct GrappleTiming
             config, grappler.GrappleChoice, target.Knockback, isP1 ? config.Weight.P2 : config.Weight.P1);
         IsBraced = config.Timing.Bracing && target.GrappleChoice == grappler.GrappleChoice;
         if (IsBraced)
-            SweepFrames = System.Math.Max(2, (int)((Fixed64)SweepFrames * config.Timing.BracedSweepFactor));
+            SweepFrames = System.Math.Max(config.Timing.MinSweepFrames, (int)((Fixed64)SweepFrames * config.Timing.BracedSweepFactor));
         TotalFrames = SweepFrames * config.Timing.Sweeps;
 
         // The zone's place changes every attempt, but is worked out from the frame the attempt
@@ -54,20 +54,29 @@ public readonly struct GrappleTiming
 
     /// <summary>
     /// Harder choices sweep faster. The opponent's knockback slows every choice down, but a
-    /// heavier opponent's counts for less, just as it moves them less.
+    /// heavier opponent's counts for less, just as it moves them less. A pin only starts slowing
+    /// down at the threshold, and gets much faster below it.
     /// </summary>
     public static int GetSweepFrames(GameConfig config, GrappleChoice choice, Fixed64 knockback, Fixed64 targetWeight)
     {
         TimingConfig timing = config.Timing;
-        int frames = choice switch
+        Fixed64 effective = knockback * config.Weight.KnockbackTakenFactor(targetWeight);
+        Fixed64 frames;
+        if (choice == GrappleChoice.Pin)
         {
-            GrappleChoice.Push => timing.PushSweepFrames,
-            GrappleChoice.Swap => timing.SwapSweepFrames,
-            _ => timing.PinSweepFrames,
-        };
-        Fixed64 slowed = (Fixed64)frames
-            + timing.SweepFramesPerKnockback * knockback * config.Weight.KnockbackTakenFactor(targetWeight);
-        return (int)FixedMath.Min(slowed, (Fixed64)timing.MaxSweepFrames);
+            Fixed64 progress = config.KnockbackFraction(knockback, targetWeight) / timing.PinThreshold;
+            Fixed64 pastThreshold = effective - timing.PinThreshold * config.Arena.Right;
+            // Squared, so a pin gets hard quickly below the threshold.
+            frames = progress < Fixed64.One
+                ? (Fixed64)timing.PinSweepFrames * progress * progress
+                : (Fixed64)timing.PinSweepFrames + timing.SweepFramesPerKnockback * pastThreshold;
+        }
+        else
+        {
+            int unslowed = choice == GrappleChoice.Push ? timing.PushSweepFrames : timing.SwapSweepFrames;
+            frames = (Fixed64)unslowed + timing.SweepFramesPerKnockback * effective;
+        }
+        return System.Math.Max(timing.MinSweepFrames, (int)FixedMath.Min(frames, (Fixed64)timing.MaxSweepFrames));
     }
 
     public static Fixed64 PointAt(int frame, int sweepFrames)

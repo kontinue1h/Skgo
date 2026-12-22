@@ -26,14 +26,21 @@ public static class Simulation
         GameState next = state;
         next.Frame++;
 
-        if (next.Result != RoundResult.None)
+        bool roundOver = next.Result != RoundResult.None;
+        if (roundOver)
         {
             next.PauseFrames--;
-            if (next.PauseFrames <= 0) next = StartRound(config, next.Frame);
-            // Still track input, so a button held through the pause doesn't count as a new press.
-            next.P1.Input = input1;
-            next.P2.Input = input2;
-            return next;
+            if (next.PauseFrames <= 0)
+            {
+                next = StartRound(config, next.Frame);
+                // So a button held into the new round doesn't count as a new press.
+                next.P1.Input = input1;
+                next.P2.Input = input2;
+                return next;
+            }
+            // Everything keeps moving, but the controls do nothing.
+            input1 = Buttons.None;
+            input2 = Buttons.None;
         }
 
         Buttons pressed1 = input1 & ~next.P1.Input;
@@ -44,6 +51,8 @@ public static class Simulation
         RoundResult pin = UpdateGrapple(config, ref next, pressed1, pressed2);
         ResolveAttacks(config, ref next.P1, ref next.P2);
         ResolveGrabs(config, ref next.P1, ref next.P2);
+
+        if (roundOver) return next; // The result is already decided, whatever happens now.
 
         next.Result = pin != RoundResult.None ? pin : CheckRingOut(config.Arena, next);
         if (next.Result != RoundResult.None)
@@ -205,6 +214,8 @@ public static class Simulation
         if (grappler.State == CharacterState.Grappling)
         {
             ShiftAfterFailure(config.Grab, ref grappler, ref target);
+            // After the round, the grapple just holds. A choice made earlier must not be carried out.
+            if (state.Result != RoundResult.None) return RoundResult.None;
             if (config.Timing.Bracing) target.GrappleChoice = ReadChoice(target.GrappleChoice, isP1 ? pressed2 : pressed1);
             Decide(config.Grab, ref grappler, ref target, pressed);
             return RoundResult.None;
@@ -274,7 +285,7 @@ public static class Simulation
     {
         if (grappler.TimingStopFrame == 0)
         {
-            if ((pressed & Buttons.Attack) == 0)
+            if ((pressed & (Buttons.Attack | Buttons.Grab)) == 0)
                 return grappler.StateFrame >= new GrappleTiming(config, state).TotalFrames ? Attempt.Failed : Attempt.Running;
             grappler.TimingStopFrame = grappler.StateFrame;
         }

@@ -64,7 +64,8 @@ There are two ways to win a round:
   out on the same frame, the round is a draw.
 - **Pin:** a choice in a [grapple](#grappling).
 
-The result is shown, play freezes briefly, and a new round starts.
+The result is shown and the controls are disabled briefly, then a new round starts. Everything keeps
+moving meanwhile, so slides and attacks play out, but nothing can change the result.
 
 **Stakes rise instead of a timer running down.** A round normally has no time limit, and there is
 no health bar. Each character has a knockback value that builds up when they are hit or pushed
@@ -134,7 +135,7 @@ shortly before it runs out, when the choice locks:
 |---|---|---|
 | Push | Knocks the opponent straight back like a hit; can ring them out | Normal |
 | Swap | Trades places with the opponent, then both are pushed apart, neither ahead | Normal |
-| Pin | Wins the round | Hardest |
+| Pin | Wins the round | Very hard below 50% knockback, then fair |
 
 **Bracing (prototype, on by default):** meanwhile, the grappled player can guess the choice. They
 can change their mind until the time runs out, which is slightly after the choice locks. If they are right, the point moves about a third
@@ -145,8 +146,8 @@ gives the grappled player a brief chance to answer it. Nothing chosen by then co
 **2. Stop the point.** A bar appears with a point sweeping back and forth. Pressing attack stops it.
 Stopping it in the green zone carries out the choice.
 
-- The point moves faster for harder choices, and slows down as the opponent's knockback value
-  rises. A heavier opponent's knockback counts for less.
+- The point slows down as the opponent's knockback value rises. A pin is the exception: it is
+  very fast until they are near 50%, and only slows from there. A heavier opponent's knockback counts for less.
 - The zone is the same size for every choice, but in a different place each time.
 - The point always crosses the bar the same number of times, so faster choices also give less time.
 - There is only one try. Missing, or never stopping the point, fails.
@@ -190,7 +191,8 @@ serious opponent. It approaches, attacks, charges, guards, backs off and grabs a
 - The more you attack, the more it guards. This fades when you stop, so mix in grabs.
 - After blocking or seeing you miss nearby, it usually hits back while you recover. If a blocked
   charge gives it enough time, it charges its own attack or grabs.
-- It usually guards when it sees a charge, and after being hit.
+- It sometimes guards when it sees a charge, and after being hit. `GuardScale` in `SimpleAi.cs` sets how
+  often it guards overall.
 
 In a grapple it pushes half the time and otherwise swaps or pins, sometimes switching at the last
 moment. When grappled it usually braces for the choice it sees. On the bar it aims for the middle of the
@@ -207,6 +209,11 @@ zone but can be a few frames off.
 | Shaking | Hit, blocking an attack or in a grapple; the crosshair stays still to mark the real position |
 | 3/4 as short | Unable to be grabbed, as when attacking, in guardstun or hitstun
 
+At the bottom of the screen, each player's knockback value is shown as a percentage and a bar, P1 on
+the left and P2 on the right. 100% means the value alone would send them from the centre of the
+arena out of it. A heavier character's rises more slowly, because they are sent less far. The white
+line marks where pinning them becomes a fair attempt.
+
 The text in the corner shows each player's side, state, knockback value and weight.
 
 ## Settings
@@ -218,6 +225,18 @@ and the match carries on with the old values. A mistake when the game starts sto
 Distances are in pixels, speeds in pixels per frame and times in frames, at 60 per second. Decimals
 and comments are allowed.
 
+### Ground rules
+
+What the values are meant to achieve. Tune toward these, and change a rule before breaking it.
+Knockback percentages are the ones on screen.
+
+| Rule | Set by |
+|---|---|
+| A pin becomes a fair attempt when the opponent is at about 50% knockback. Below that it generally fails | `timing.pinThreshold` for where, `timing.pinSweepFrames` for how fair |
+
+To judge a timing challenge, work out how many frames the point spends in the zone per crossing:
+crossing time × `timing.zone`. One frame is mostly luck, and three is a fair test.
+
 ### Arena, characters and rounds
 
 | Field | Meaning |
@@ -226,7 +245,7 @@ and comments are allowed.
 | `character.width`, `character.height` | Size of both characters |
 | `character.walkSpeed` | Walk speed, toward and away |
 | `round.startDistance` | Distance between the characters' centres at the start of a round |
-| `round.endPauseFrames` | How long play freezes after a round ends |
+| `round.endPauseFrames` | How long the controls are disabled after a round ends, before the next one starts |
 
 ### Weight
 
@@ -289,11 +308,12 @@ and comments are allowed.
 | Field | Meaning |
 |---|---|
 | `timing.zone` | Size of the zone, as a fraction of the bar |
-| `timing.pushSweepFrames`, `timing.swapSweepFrames`, `timing.pinSweepFrames` | How long the point takes to cross the bar once for each choice, against an opponent with no knockback; lower is harder |
-| `timing.sweepFramesPerKnockback` | How much each point of the opponent's knockback value adds to that |
+| `timing.pushSweepFrames`, `timing.swapSweepFrames`, `timing.pinSweepFrames` | How long the point takes to cross the bar once for each choice; lower is harder. Push and swap are against an opponent with no knockback, pin against one at `timing.pinThreshold` |
+| `timing.pinThreshold` | The opponent's knockback from which a pin is a fair attempt, where 1 is 100%. Below it the point speeds up sharply |
+| `timing.sweepFramesPerKnockback` | How much each point of the opponent's knockback value adds to that; for a pin, each point past the threshold |
 | `timing.maxSweepFrames` | The slowest it can get |
 | `timing.bracing` | Prototype: `true` if the grappled player can brace for a choice |
-| `timing.bracedSweepFactor` | A right brace multiplies the crossing time by this; lower is harder. Crossings shorter than 1 / `timing.zone` frames can skip the zone |
+| `timing.bracedSweepFactor` | A right brace multiplies the crossing time by this; lower is harder. No crossing is ever shorter than 1 / `timing.zone` frames, or the point could skip the zone |
 | `timing.sweeps` | How many times the point crosses the bar before the attempt fails |
 | `timing.stopFrames` | How long the stopped point is shown before the result |
 

@@ -185,6 +185,30 @@ public class Game1 : Game
         _debug.DrawTimingBar(_spriteBatch, _config, _state, bar);
     }
 
+    /// <summary>
+    /// A player's knockback value along the bottom of the screen, as a large percentage above a bar.
+    /// P1's is always on the left and P2's on the right, even when the characters swap sides.
+    /// </summary>
+    private void DrawKnockback(string name, in Character c, Fixed64 weight, bool onRight)
+    {
+        const int width = 400, height = 24, margin = 24;
+        const float numberScale = 3f;
+        Viewport viewport = GraphicsDevice.Viewport;
+        var bar = new Rectangle(onRight ? viewport.Width - margin - width : margin, viewport.Height - margin - height, width, height);
+        _debug.DrawKnockbackBar(_spriteBatch, _config, c, weight, bar, fromRight: onRight);
+
+        // The number goes at the outer end of the bar and the name next to it.
+        string number = $"{(int)MathF.Round((float)_config.KnockbackFraction(c.Knockback, weight) * 100f)}%";
+        Vector2 numberSize = _spriteFont.MeasureString(number) * numberScale;
+        Vector2 nameSize = _spriteFont.MeasureString(name);
+        float bottom = bar.Y - 6;
+        float numberX = onRight ? bar.Right - numberSize.X : bar.X;
+        float nameX = onRight ? numberX - 10 - nameSize.X : numberX + numberSize.X + 10;
+        _spriteBatch.DrawString(_spriteFont, number, Vector2.Round(new Vector2(numberX, bottom - numberSize.Y)),
+            Color.White, 0f, Vector2.Zero, numberScale, SpriteEffects.None, 0f);
+        _spriteBatch.DrawString(_spriteFont, name, Vector2.Round(new Vector2(nameX, bottom - nameSize.Y - 6)), Color.White);
+    }
+
     protected override void Draw(GameTime gameTime)
     {
         GraphicsDevice.Clear(Color.CornflowerBlue);
@@ -203,6 +227,8 @@ public class Game1 : Game
         bool p1OnLeft = Simulation.IsP1OnLeft(_state.P1, _state.P2);
         _spriteBatch.DrawString(_spriteFont, CharacterText("P1", p1OnLeft, _state.P1, _config.Weight.P1), new Vector2(5,25), Color.White);
         _spriteBatch.DrawString(_spriteFont, CharacterText(_p2IsAi ? "P2 (AI)" : "P2", !p1OnLeft, _state.P2, _config.Weight.P2), new Vector2(5,45), Color.White);
+        DrawKnockback("P1 knockback", _state.P1, _config.Weight.P1, onRight: false);
+        DrawKnockback(_p2IsAi ? "P2 (AI) knockback" : "P2 knockback", _state.P2, _config.Weight.P2, onRight: true);
         if (_state.Result != RoundResult.None)
             _spriteBatch.DrawString(_spriteFont, ResultText(_state), new Vector2(5,65), Color.White);
         else

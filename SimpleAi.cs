@@ -22,6 +22,12 @@ public sealed class SimpleAi
     /// <summary>The most it will expect an attack, so that guarding is never certain. Out of 100.</summary>
     private const int MaxExpectAttack = 80;
 
+    /// <summary>
+    /// Scales how often it chooses to guard, for every reason: expecting an attack, seeing a
+    /// charge, or coming out of a hit. Out of 100; lower guards less.
+    /// </summary>
+    private const int GuardScale = 25;
+
     /// <summary>How close to its choice locking in a grapple it makes a late change of choice.</summary>
     private const int LateChoiceFrames = 8;
 
@@ -67,13 +73,13 @@ public sealed class SimpleAi
         Buttons punish = TryPunish(config, self, opponent);
         if (punish != Buttons.None) return punish;
 
-        // Usually comes out of a hit guarding, in case another follows.
+        // Sometimes comes out of a hit guarding, in case another follows.
         if (self.State == CharacterState.Hitstun && self.StateFrame == 0)
-            Plan(Chance(75) ? Buttons.Guard : Buttons.None, config.Attack.HitstunFrames + Range(5, 20));
+            Plan(ChanceToGuard(75) ? Buttons.Guard : Buttons.None, config.Attack.HitstunFrames + Range(5, 20));
 
-        // Guard is the answer to a charged attack. Decided once per charge, and sometimes missed.
+        // Guard is the answer to a charged attack. Decided once per charge, and often missed.
         if (CharacterStates.IsCharging(config.Attack, opponent)
-            && opponent.AttackCharge == ReactionFrames && Chance(85))
+            && opponent.AttackCharge == ReactionFrames && ChanceToGuard(85))
             Plan(Buttons.Guard, config.Attack.MaxChargeFrames);
 
         if (_dashFramesLeft > 0)
@@ -228,7 +234,7 @@ public sealed class SimpleAi
         }
 
         // The more the opponent has been attacking, the more it waits to block and punish.
-        if (Chance(Math.Max(25, _expectAttack)))
+        if (ChanceToGuard(Math.Max(25, _expectAttack)))
         {
             Plan(Buttons.Guard, Range(20, 45));
             return;
@@ -283,6 +289,8 @@ public sealed class SimpleAi
         _dashDirection = direction;
         _dashFramesLeft = 3;
     }
+
+    private bool ChanceToGuard(int percent) => Chance(percent * GuardScale / 100);
 
     private bool Chance(int percent) => Range(1, 100) <= percent;
 

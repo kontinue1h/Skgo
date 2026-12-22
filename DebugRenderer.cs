@@ -1,4 +1,5 @@
 using System;
+using FixedMathSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -61,6 +62,28 @@ public sealed class DebugRenderer
         spriteBatch.Draw(_pixel, new Rectangle(bar.X + zoneStart, bar.Y, zoneEnd - zoneStart, bar.Height), Color.Green);
         int x = bar.X + (int)MathF.Round((float)timing.Point * bar.Width);
         spriteBatch.Draw(_pixel, new Rectangle(x - 2, bar.Y - 8, 5, bar.Height + 16), pointColor);
+    }
+
+    /// <summary>
+    /// A bar that fills and turns from yellow to red as a character's knockback value builds up.
+    /// The scale is <see cref="GameConfig.KnockbackFraction"/>. A white line marks where pinning
+    /// them becomes a fair attempt.
+    /// </summary>
+    /// <param name="fromRight">Fills from the right end instead of the left.</param>
+    public void DrawKnockbackBar(
+        SpriteBatch spriteBatch, GameConfig config, in Character character, Fixed64 weight, Rectangle bar, bool fromRight)
+    {
+        float fraction = MathHelper.Clamp((float)config.KnockbackFraction(character.Knockback, weight), 0f, 1f);
+
+        var border = bar;
+        border.Inflate(3, 3);
+        spriteBatch.Draw(_pixel, border, Color.White);
+        spriteBatch.Draw(_pixel, bar, Color.Black);
+        int filled = (int)MathF.Round(fraction * bar.Width);
+        int x = fromRight ? bar.Right - filled : bar.X;
+        spriteBatch.Draw(_pixel, new Rectangle(x, bar.Y, filled, bar.Height), Color.Lerp(Color.Yellow, Color.Red, fraction));
+        int threshold = (int)MathF.Round((float)config.Timing.PinThreshold * bar.Width);
+        spriteBatch.Draw(_pixel, new Rectangle((fromRight ? bar.Right - threshold : bar.X + threshold) - 1, bar.Y, 3, bar.Height), Color.White);
     }
 
     /// <summary>

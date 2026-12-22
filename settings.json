@@ -67,7 +67,8 @@
     // Time for the point to cross the bar once, against an opponent with no knockback. Lower is harder.
     "pushSweepFrames": 45,
     "swapSweepFrames": 45,
-    "pinSweepFrames": 30, // braced, below 20 the point can skip a zone of 0.05
+    "pinSweepFrames": 60, // this one is at pinThreshold, not at no knockback
+    "pinThreshold": 0.5,  // ground rule: below this much knockback (1 = 100% on screen), pins mostly fail
     "sweepFramesPerKnockback": 0.3, // the more knockback they have built up, the slower it gets
     "maxSweepFrames": 100,
     "bracing": true,           // prototype: the grappled player can guess the choice
@@ -77,6 +78,6 @@
   },
   "round": {
     "startDistance": 200, // between the characters' centres
-    "endPauseFrames": 60  // freeze after a round ends
+    "endPauseFrames": 60  // controls disabled after a round ends
   }
 }

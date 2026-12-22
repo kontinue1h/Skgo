@@ -125,6 +125,8 @@ public sealed record GameConfig
         Require(IsSweep(Timing.PushSweepFrames), "timing.pushSweepFrames must be 2 to timing.maxSweepFrames");
         Require(IsSweep(Timing.SwapSweepFrames), "timing.swapSweepFrames must be 2 to timing.maxSweepFrames");
         Require(IsSweep(Timing.PinSweepFrames), "timing.pinSweepFrames must be 2 to timing.maxSweepFrames");
+        Require(Timing.PinThreshold > Fixed64.Zero && Timing.PinThreshold <= Fixed64.One,
+            "timing.pinThreshold must be more than 0, up to 1");
         Require(Timing.SweepFramesPerKnockback >= Fixed64.Zero && Timing.SweepFramesPerKnockback <= (Fixed64)100,
             "timing.sweepFramesPerKnockback must be 0 to 100");
         Require(Timing.BracedSweepFactor > Fixed64.Zero && Timing.BracedSweepFactor <= Fixed64.One,
@@ -135,6 +137,13 @@ public sealed record GameConfig
         Require(Arena.Width - Character.Width >= Round.StartDistance,
             "arena.width must be at least round.startDistance + character.width, so both characters fit");
     }
+
+    /// <summary>
+    /// A knockback value on the scale that rules and the screen use. At 1 (100%), the value alone
+    /// would send the character from the centre of the arena out of it. Can go above 1.
+    /// </summary>
+    public Fixed64 KnockbackFraction(Fixed64 knockback, Fixed64 weight) =>
+        knockback * Weight.KnockbackTakenFactor(weight) / Arena.Right;
 
     private bool IsSweep(int frames) => frames >= 2 && frames <= Timing.MaxSweepFrames;
 
@@ -338,16 +347,24 @@ public sealed record TimingConfig
     public required Fixed64 Zone { get; init; }
 
     /// <summary>
-    /// Frames the point takes to cross the bar once, for each choice, against an opponent with no
-    /// knockback. Lower is faster and harder.
+    /// Frames the point takes to cross the bar once, for each choice. Push and swap are against an
+    /// opponent with no knockback, pin against one at <see cref="PinThreshold"/>. Lower is harder.
     /// </summary>
     public required int PushSweepFrames { get; init; }
     public required int SwapSweepFrames { get; init; }
     public required int PinSweepFrames { get; init; }
+    /// <summary>
+    /// The opponent's knockback, as a fraction, from which a pin is a fair attempt. Below it the
+    /// point speeds up sharply, so pins mostly fail.
+    /// </summary>
+    public required Fixed64 PinThreshold { get; init; }
     /// <summary>How many frames each pixel of the opponent's knockback adds to a crossing.</summary>
     public required Fixed64 SweepFramesPerKnockback { get; init; }
     /// <summary>The slowest a crossing can get.</summary>
     public required int MaxSweepFrames { get; init; }
+    /// <summary>The fastest a crossing can get. Any faster and the point could skip over the zone.</summary>
+    [JsonIgnore] public int MinSweepFrames =>
+        (int)Math.Min((Fixed64.One.m_rawValue + Zone.m_rawValue - 1) / Zone.m_rawValue, MaxSweepFrames); // 1 / Zone, rounded up
 
     /// <summary>
     /// Prototype: the grappled player can brace for one of the choices. If they are right, the
@@ -368,6 +385,6 @@ public sealed record RoundConfig
     /// <summary>Distance between the characters' centres when a round starts.</summary>
     public required Fixed64 StartDistance { get; init; }
 
-    /// <summary>How long play freezes after a round ends.</summary>
+    /// <summary>How long the controls are disabled after a round ends, before the next one starts.</summary>
     public required int EndPauseFrames { get; init; }
 }
