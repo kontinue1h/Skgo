@@ -30,11 +30,11 @@ public static class CharacterStates
                 break;
             case CharacterState.DashToward:
             case CharacterState.DashAway:
-                if (c.StateFrame >= config.Dash.Frames) UpdateFree(ref c, pressed, doubleTap);
+                if (c.StateFrame >= config.Dash.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Attack:
                 UpdateCharge(config.Attack, ref c);
-                if (c.StateFrame >= AttackFrames(config, c)) UpdateFree(ref c, pressed, doubleTap);
+                if (c.StateFrame >= AttackFrames(config.Attack, c)) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Hitstun:
                 if (c.StateFrame >= config.Attack.HitstunFrames) UpdateFree(ref c, pressed, doubleTap);
@@ -60,7 +60,7 @@ public static class CharacterStates
         c.State = state;
         c.StateFrame = 0;
         c.AttackCharge = 0;
-        c.AttackResult = AttackResult.None;
+        c.AttackHasLanded = false;
         c.GrappleChoice = GrappleChoice.None;
     }
 
@@ -68,8 +68,8 @@ public static class CharacterStates
     public static Fixed64 MoveToward(GameConfig config, Fixed64 weight, in Character c) => c.State switch
     {
         CharacterState.Walk => config.Character.WalkSpeed * (Fixed64)WalkDirection(c.Input) * config.Weight.SpeedFactor(weight),
-        CharacterState.DashToward => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
-        CharacterState.DashAway => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
+        CharacterState.DashToward when IsDashMoving(config.Dash, c) => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
+        CharacterState.DashAway when IsDashMoving(config.Dash, c) => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
         CharacterState.Attack when IsAttackActive(config.Attack, c) =>
             ByCharge(config.Attack, c, config.Attack.Lunge, config.Attack.ChargedLunge) / (Fixed64)config.Attack.ActiveFrames,
         CharacterState.Hitstun => -SlideDistance(c.HitDistance, c.StateFrame, config.Attack.HitstunFrames),
@@ -78,21 +78,29 @@ public static class CharacterStates
         _ => Fixed64.Zero,
     };
 
+    private static bool IsDash(in Character c) =>
+        c.State is CharacterState.DashToward or CharacterState.DashAway;
+
+    /// <summary>Whether a dash is still moving, rather than recovering.</summary>
+    public static bool IsDashMoving(DashConfig dash, in Character c) => IsDash(c) && c.StateFrame < dash.Frames;
+
+    public static bool IsDashRecovering(DashConfig dash, in Character c) => IsDash(c) && c.StateFrame >= dash.Frames;
+
     public static bool IsAttackActive(AttackConfig attack, in Character c) =>
         c.State == CharacterState.Attack
         && c.StateFrame >= attack.StartupFrames
         && c.StateFrame < attack.StartupFrames + attack.ActiveFrames;
 
     /// <summary>
-    /// How long the current attack lasts, not counting time spent charging. A guarded attack
-    /// recovers more slowly the more it was charged, so that guarding is the answer to charging.
+    /// How long the current attack lasts, not counting time spent charging. Recovery rises evenly
+    /// from RecoveryFrames to ChargedRecoveryFrames with the charge, whether or not it lands.
     /// </summary>
-    private static int AttackFrames(GameConfig config, in Character c)
+    private static int AttackFrames(AttackConfig attack, in Character c)
     {
-        int frames = config.Attack.TotalFrames;
-        if (c.AttackResult == AttackResult.Guarded && config.Attack.MaxChargeFrames > 0)
-            frames += config.Guard.ChargedRecoveryFrames * c.AttackCharge / config.Attack.MaxChargeFrames;
-        return frames;
+        int recovery = attack.RecoveryFrames;
+        if (attack.MaxChargeFrames > 0)
+            recovery += (attack.ChargedRecoveryFrames - attack.RecoveryFrames) * c.AttackCharge / attack.MaxChargeFrames;
+        return attack.StartupFrames + attack.ActiveFrames + recovery;
     }
 
     /// <summary>Whether an attack has been held past its startup and not yet released.</summary>

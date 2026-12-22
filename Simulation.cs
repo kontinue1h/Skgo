@@ -110,8 +110,8 @@ public static class Simulation
         // Read before applying hits: being hit clears the target's own charge.
         Fixed64 p1Distance = AttackKnockback(config.Attack, p1);
         Fixed64 p2Distance = AttackKnockback(config.Attack, p2);
-        if (p1Hits) p1.AttackResult = CharacterStates.IsGuarding(p2) ? AttackResult.Guarded : AttackResult.Hit;
-        if (p2Hits) p2.AttackResult = CharacterStates.IsGuarding(p1) ? AttackResult.Guarded : AttackResult.Hit;
+        if (p1Hits) p1.AttackHasLanded = true;
+        if (p2Hits) p2.AttackHasLanded = true;
         if (p1Hits) ApplyHit(config, config.Weight.P1, config.Weight.P2, ref p2, p1Distance);
         if (p2Hits) ApplyHit(config, config.Weight.P2, config.Weight.P1, ref p1, p2Distance);
     }
@@ -119,7 +119,7 @@ public static class Simulation
     /// <summary>An attack reaches forward from the front of the attacker's rectangle.</summary>
     private static bool AttackLands(GameConfig config, in Character attacker, in Character target)
     {
-        if (attacker.AttackResult != AttackResult.None || !CharacterStates.IsAttackActive(config.Attack, attacker)) return false;
+        if (attacker.AttackHasLanded || !CharacterStates.IsAttackActive(config.Attack, attacker)) return false;
         return InReach(config, attacker, target, config.Attack.Reach);
     }
 
@@ -169,10 +169,17 @@ public static class Simulation
         else if (p2Grabs) StartGrapple(config, ref p2, ref p1);
     }
 
-    private static bool GrabLands(GameConfig config, in Character grabber, in Character target) =>
-        CharacterStates.IsGrabActive(config.Grab, grabber)
-        && CharacterStates.CanBeGrabbed(config.Attack, target)
-        && InReach(config, grabber, target, config.Grab.Reach);
+    /// <summary>A grab connects within its reach. A dash toward the opponent connects by touching them.</summary>
+    private static bool GrabLands(GameConfig config, in Character grabber, in Character target)
+    {
+        if (!CharacterStates.CanBeGrabbed(config.Attack, target)) return false;
+        if (CharacterStates.IsGrabActive(config.Grab, grabber))
+            return InReach(config, grabber, target, config.Grab.Reach);
+        return config.Dash.StartsGrapple
+            && grabber.State == CharacterState.DashToward
+            && CharacterStates.IsDashMoving(config.Dash, grabber)
+            && InReach(config, grabber, target, Fixed64.Zero);
+    }
 
     /// <summary>Pulls the target in until they touch the grabber, and holds both there.</summary>
     private static void StartGrapple(GameConfig config, ref Character grabber, ref Character target)

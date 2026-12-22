@@ -7,8 +7,10 @@ namespace skgo;
 /// <summary>Pixel-by-pixel debug shapes drawn with a 1x1 texture.</summary>
 public sealed class DebugRenderer
 {
-    /// <summary>How far a character shakes to each side when first hit.</summary>
+    /// <summary>How far a character shakes to each side when first hit or blocking.</summary>
     private const float TremorPixels = 5f;
+    /// <summary>How far both characters shake to each side during a grapple.</summary>
+    private const float GrappleTremorPixels = 2f;
     private const int TremorFramesPerSide = 2;
 
     private readonly Texture2D _pixel;
@@ -42,16 +44,26 @@ public sealed class DebugRenderer
     }
 
     /// <summary>
-    /// Sideways offset in pixels that shakes a character in hitstun, fading out as it ends.
-    /// Drawing only: worked out from the state, and never fed back into it.
+    /// Sideways offset in pixels that shakes a character. It fades out over hitstun and guard
+    /// stun, and stays steady through a grapple. Drawing only: worked out from the state, and
+    /// never fed back into it.
     /// </summary>
-    public static int HitstunTremor(in Character character, AttackConfig attack)
+    public static int Tremor(in Character character, GameConfig config)
     {
-        if (character.State != CharacterState.Hitstun) return 0;
-        float remaining = 1f - (float)character.StateFrame / attack.HitstunFrames;
+        float pixels = character.State switch
+        {
+            CharacterState.Hitstun => TremorPixels * Remaining(character, config.Attack.HitstunFrames),
+            CharacterState.GuardStun => TremorPixels * Remaining(character, config.Guard.StunFrames),
+            CharacterState.Grappling or CharacterState.Grappled => GrappleTremorPixels,
+            _ => 0f,
+        };
         int side = character.StateFrame / TremorFramesPerSide % 2 == 0 ? 1 : -1;
-        return side * (int)MathF.Ceiling(TremorPixels * remaining);
+        return side * (int)MathF.Ceiling(pixels);
     }
+
+    /// <summary>How much of a state is left, from 1 when it starts to 0 when it ends.</summary>
+    private static float Remaining(in Character character, int totalFrames) =>
+        1f - (float)character.StateFrame / totalFrames;
 
     public void DrawCharacter(SpriteBatch spriteBatch,  in Character character, CharacterConfig config, Color color, int tremor = 0)
     { 

@@ -82,6 +82,7 @@ public sealed record GameConfig
         Require(Weight.Power >= Fixed64.Zero && Weight.Power <= Fixed64.One, "weight.power must be 0 to 1");
         Require(Dash.DoubleTapFrames is >= 1 and <= MaxFrames, "dash.doubleTapFrames must be 1 to 10000");
         Require(Dash.Frames is >= 1 and <= MaxFrames, "dash.frames must be 1 to 10000");
+        Require(Dash.RecoveryFrames is >= 0 and <= MaxFrames, "dash.recoveryFrames must be 0 to 10000");
         Require(Dash.TowardDistance >= Fixed64.Zero, "dash.towardDistance can't be negative");
         Require(Dash.AwayDistance >= Fixed64.Zero, "dash.awayDistance can't be negative");
         Require(Attack.StartupFrames is >= 1 and <= MaxFrames, "attack.startupFrames must be 1 to 10000");
@@ -89,6 +90,8 @@ public sealed record GameConfig
         Require(Attack.ChargedKnockback >= Attack.Knockback, "attack.chargedKnockback must be at least attack.knockback");
         Require(Attack.ActiveFrames is >= 1 and <= MaxFrames, "attack.activeFrames must be 1 to 10000");
         Require(Attack.RecoveryFrames is >= 0 and <= MaxFrames, "attack.recoveryFrames must be 0 to 10000");
+        Require(Attack.ChargedRecoveryFrames >= Attack.RecoveryFrames && Attack.ChargedRecoveryFrames <= MaxFrames,
+            "attack.chargedRecoveryFrames must be at least attack.recoveryFrames, up to 10000");
         Require(Attack.Reach >= Fixed64.Zero, "attack.reach can't be negative");
         Require(Attack.Lunge >= Fixed64.Zero, "attack.lunge can't be negative");
         Require(Attack.ChargedLunge >= Attack.Lunge, "attack.chargedLunge must be at least attack.lunge");
@@ -96,7 +99,6 @@ public sealed record GameConfig
         Require(Attack.Knockback >= Fixed64.Zero, "attack.knockback can't be negative");
         Require(Attack.KnockbackGain >= Fixed64.Zero, "attack.knockbackGain can't be negative");
         Require(Guard.StunFrames is >= 2 and <= MaxFrames, "guard.stunFrames must be 2 to 10000");
-        Require(Guard.ChargedRecoveryFrames is >= 0 and <= MaxFrames, "guard.chargedRecoveryFrames must be 0 to 10000");
         Require(Guard.Push >= Fixed64.Zero, "guard.push can't be negative");
         Require(Grab.StartupFrames is >= 0 and <= MaxFrames, "grab.startupFrames must be 0 to 10000");
         Require(Grab.ActiveFrames is >= 1 and <= MaxFrames, "grab.activeFrames must be 1 to 10000");
@@ -191,12 +193,18 @@ public sealed record DashConfig
 {
     /// <summary>Longest time from the first press of a direction to the second for a double tap.</summary>
     public required int DoubleTapFrames { get; init; }
-    /// <summary>How long a dash lasts. It can't be cancelled.</summary>
+    /// <summary>How long a dash moves for. It can't be cancelled.</summary>
     public required int Frames { get; init; }
+    /// <summary>Frames after that, standing still, before the character can act or guard.</summary>
+    public required int RecoveryFrames { get; init; }
     /// <summary>Pixels covered by a dash toward the opponent.</summary>
     public required Fixed64 TowardDistance { get; init; }
     /// <summary>Pixels covered by a dash away. Stops at the arena's edge.</summary>
     public required Fixed64 AwayDistance { get; init; }
+    /// <summary>Prototype: dashing into the opponent starts a grapple, by the same rules as a grab.</summary>
+    public required bool StartsGrapple { get; init; }
+
+    [JsonIgnore] public int TotalFrames => Frames + RecoveryFrames;
 }
 
 public sealed record AttackConfig
@@ -207,6 +215,8 @@ public sealed record AttackConfig
     public required int ActiveFrames { get; init; }
     /// <summary>Frames after that before the attacker can act.</summary>
     public required int RecoveryFrames { get; init; }
+    /// <summary>The same, at full charge.</summary>
+    public required int ChargedRecoveryFrames { get; init; }
 
     /// <summary>Pixels the attack extends from the front of the attacker's rectangle.</summary>
     public required Fixed64 Reach { get; init; }
@@ -226,16 +236,12 @@ public sealed record AttackConfig
     public required int MaxChargeFrames { get; init; }
     /// <summary>Pixels each hit adds to how far later hits send the target.</summary>
     public required Fixed64 KnockbackGain { get; init; }
-
-    [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
 }
 
 public sealed record GuardConfig
 {
     /// <summary>Frames the defender is held in guard after blocking an attack.</summary>
     public required int StunFrames { get; init; }
-    /// <summary>Extra frames before the attacker can act after a fully charged attack is blocked.</summary>
-    public required int ChargedRecoveryFrames { get; init; }
     /// <summary>Pixels a blocked attack slides the defender back. Stops at the arena's edge.</summary>
     public required Fixed64 Push { get; init; }
 }

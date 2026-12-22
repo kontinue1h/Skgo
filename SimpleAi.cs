@@ -94,8 +94,8 @@ public sealed class SimpleAi
             return;
         }
 
-        bool opponentRecovering = opponent.State == CharacterState.Attack
-            && CharacterStates.CanBeGrabbed(config.Attack, opponent);
+        bool opponentRecovering = CharacterStates.IsDashRecovering(config.Dash, opponent)
+            || (opponent.State == CharacterState.Attack && CharacterStates.CanBeGrabbed(config.Attack, opponent));
         if (opponentRecovering && roll <= 70)
         {
             Plan(Buttons.Attack, 2);

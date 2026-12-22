@@ -20,13 +20,16 @@
   "dash": {
     "doubleTapFrames": 12, // longest gap between the two presses
     "frames": 7,
+    "recoveryFrames": 5 , // standing still after a dash, unable to act or guard
     "towardDistance": 70,
-    "awayDistance": 70
+    "awayDistance": 70,
+    "startsGrapple": false // prototype: dashing into the opponent grapples them
   },
   "attack": {
     "startupFrames": 5,
     "activeFrames": 3,
     "recoveryFrames": 12,
+    "chargedRecoveryFrames": 27, // the same at full charge
     "reach": 60,
     "lunge": 15,             // step forward while the attack is active
     "chargedLunge": 60,      // the same at full charge
@@ -38,7 +41,6 @@
   },
   "guard": {
     "stunFrames": 8,
-    "chargedRecoveryFrames": 15, // extra attacker recovery when a full charge is blocked
     "push": 15
   },
   "grab": {

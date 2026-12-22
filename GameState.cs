@@ -68,19 +68,11 @@ public struct Character
     /// <summary>Frames the current attack has been charged for.</summary>
     public int AttackCharge;
 
-    /// <summary>What the current attack has done so far. Once it has landed it can't land again.</summary>
-    public AttackResult AttackResult;
+    /// <summary>The current attack has already hit or been blocked, so it can't land again.</summary>
+    public bool AttackHasLanded;
 
     /// <summary>What this character will do when their time as the grappling player is up. Can change until then.</summary>
     public GrappleChoice GrappleChoice;
-}
-
-public enum AttackResult : byte
-{
-    /// <summary>Hasn't touched the opponent.</summary>
-    None,
-    Hit,
-    Guarded,
 }
 
 public enum GrappleChoice : byte
