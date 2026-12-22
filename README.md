@@ -168,6 +168,7 @@ swaps and rarely pins.
 | Yellow bar | Attack that can hit |
 | Magenta bar | Grab that can connect |
 | Shaking | Hit, blocking an attack or in a grapple; the crosshair stays still to mark the real position |
+| 3/4 as short | Unable to be grabbed, as when attacking, in guardstun or hitstun
 
 The text in the corner shows each player's side, state, knockback value and weight.
 

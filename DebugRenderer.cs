@@ -65,13 +65,16 @@ public sealed class DebugRenderer
     private static float Remaining(in Character character, int totalFrames) =>
         1f - (float)character.StateFrame / totalFrames;
 
-    public void DrawCharacter(SpriteBatch spriteBatch,  in Character character, CharacterConfig config, Color color, int tremor = 0)
+    public void DrawCharacter(SpriteBatch spriteBatch,  in Character character, GameConfig gc, Color color, int tremor = 0)
     { 
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/2)) + tremor, (int)(character.Position.Y - config.Height)+tremor, (int)(config.Width), (int)(config.Height)), color);
+        //draw character shorter to represent they cannot be grabbed
+        int attackingHeight = !CharacterStates.CanBeGrabbed(gc.Attack, character) ? (int)(gc.Character.Height/4) : 0;
+
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (gc.Character.Width/2)) + tremor, (int)(character.Position.Y - gc.Character.Height+attackingHeight)+tremor, (int)(gc.Character.Width), (int)(gc.Character.Height-attackingHeight)), color);
         
         //Draw crosshair. It ignores the tremor, so it always marks the real position.
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (config.Width/4)), (int)(character.Position.Y), (int)(config.Width/2), 1), Color.White);
-        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X), (int)(character.Position.Y - config.Height/4), 1, (int)(config.Height/2)), Color.White);
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X - (gc.Character.Width/4)), (int)(character.Position.Y), (int)(gc.Character.Width/2), 1), Color.White);
+        spriteBatch.Draw(_pixel, new Rectangle((int)(character.Position.X), (int)(character.Position.Y - gc.Character.Height/4), 1, (int)(gc.Character.Height/2)), Color.White);
         
     } 
 }

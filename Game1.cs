@@ -161,8 +161,8 @@ public class Game1 : Game
 
         _spriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, _camera.ViewMatrix(_config.Arena));
         _debug.DrawArena(_spriteBatch, _config.Arena, Color.DarkSlateGray);
-        _debug.DrawCharacter(_spriteBatch, _state.P1, _config.Character, CharacterStates.IsGuarding(_state.P1) ? Color.DarkRed : Color.Red, DebugRenderer.Tremor(_state.P1, _config));
-        _debug.DrawCharacter(_spriteBatch, _state.P2, _config.Character, CharacterStates.IsGuarding(_state.P2) ? Color.DarkGreen : Color.LimeGreen, DebugRenderer.Tremor(_state.P2, _config));
+        _debug.DrawCharacter(_spriteBatch, _state.P1, _config, CharacterStates.IsGuarding(_state.P1) ? Color.DarkRed : Color.Red, DebugRenderer.Tremor(_state.P1, _config));
+        _debug.DrawCharacter(_spriteBatch, _state.P2, _config, CharacterStates.IsGuarding(_state.P2) ? Color.DarkGreen : Color.LimeGreen, DebugRenderer.Tremor(_state.P2, _config));
         _debug.DrawReach(_spriteBatch, _state.P1, _state.P2, _config);
         _debug.DrawReach(_spriteBatch, _state.P2, _state.P1, _config);
         _spriteBatch.DrawString(_spriteFont, $"{_state.P1.State}", (Vector2)_state.P1.Position, Color.White);

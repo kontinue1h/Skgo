@@ -31,8 +31,8 @@
     "recoveryFrames": 12,
     "chargedRecoveryFrames": 27, // the same at full charge
     "reach": 60,
-    "lunge": 15,             // step forward while the attack is active
-    "chargedLunge": 60,      // the same at full charge
+    "lunge": 30,             // step forward while the attack is active
+    "chargedLunge": 70,      // the same at full charge
     "hitstunFrames": 20,
     "knockback": 40,         // distance of the first hit, uncharged
     "chargedKnockback": 120, // the same at full charge
@@ -44,7 +44,7 @@
     "push": 15
   },
   "grab": {
-    "startupFrames": 7,
+    "startupFrames": 10,
     "activeFrames": 2,
     "recoveryFrames": 20,
     "reach": 30,
