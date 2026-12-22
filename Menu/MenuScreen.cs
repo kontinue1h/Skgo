@@ -32,9 +32,10 @@ public sealed class MenuScreen(ScreenAssets assets) : IScreen
     {
         Viewport viewport = assets.Viewport;
         float centre = viewport.Width / 2f;
+        float menuBarCentre=viewport.Width/5f;
         assets.SpriteBatch.Begin(samplerState: SamplerState.PointClamp);
-        assets.DrawCentred("SKGO", centre, viewport.Height * 0.2f, Color.White, scale: 6f);
-        _list.Draw(assets, centre, viewport.Height * 0.45f);
+        assets.DrawCentred("SKGO", menuBarCentre, viewport.Height * 0.2f, Color.White, scale: 6f);
+        _list.Draw(assets, menuBarCentre, viewport.Height * 0.45f);
         assets.DrawCentred("Up / Down and Enter", centre, viewport.Height - 48, Color.White);
         if (_settingsError != null)
             assets.SpriteBatch.DrawString(assets.Font,

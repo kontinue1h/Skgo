@@ -17,12 +17,12 @@ public sealed class MenuList(params string[] items)
         return input.IsPressed(Keys.Enter) ? _selected : null;
     }
 
-    public void Draw(ScreenAssets assets, float centreX, float top)
+    public void Draw(ScreenAssets assets, float x, float top)
     {
         for (int i = 0; i < items.Length; i++)
         {
             bool isSelected = i == _selected;
-            assets.DrawCentred(isSelected ? $"> {items[i]} <" : items[i], centreX, top + i * assets.Font.LineSpacing * Scale * 1.5f,
+            assets.Draw(isSelected ? $"> {items[i]} <" : items[i], x, top + i * assets.Font.LineSpacing * Scale * 1.5f,
                 isSelected ? Color.Yellow : Color.White, Scale);
         }
     }

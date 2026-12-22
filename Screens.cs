@@ -24,10 +24,15 @@ public sealed record ScreenAssets(SpriteBatch SpriteBatch, SpriteFont Font, Text
     public Viewport Viewport => SpriteBatch.GraphicsDevice.Viewport;
 
     /// <summary>Draws text centred on a point across, with its top at <paramref name="y"/>.</summary>
+    public void Draw(string text, float x, float y, Color color, float scale = 1f)
+    {
+        SpriteBatch.DrawString(Font, text, Vector2.Round(new Vector2(x, y)), color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+    }
+    /// <summary>Draws text centred on a point across, with its top at <paramref name="y"/>.</summary>
     public void DrawCentred(string text, float centreX, float y, Color color, float scale = 1f)
     {
         float x = centreX - Font.MeasureString(text).X * scale / 2;
-        SpriteBatch.DrawString(Font, text, Vector2.Round(new Vector2(x, y)), color, 0f, Vector2.Zero, scale, SpriteEffects.None, 0f);
+        Draw(text, x, y, color, scale);
     }
 
     /// <summary>
