@@ -8,6 +8,15 @@
     "height": 150,
     "walkSpeed": 1.5 
   },
+  "weight": {
+    // Each player's weight. 1 is normal; heavier is slower but better overall.
+    "p1": 1,
+    "p2": 1,
+    // How strongly weight affects each thing, from 0 (not at all) to 1.
+    "speedPenalty": 0.15,
+    "knockbackResistance": 0.5,
+    "power": 0.5
+  },
   "dash": {
     "doubleTapFrames": 12, // longest gap between the two presses
     "frames": 7,
@@ -37,8 +46,10 @@
     "activeFrames": 2,
     "recoveryFrames": 20,
     "reach": 30,
-    "grappleFrames": 60, // placeholder until the grapple minigame exists
-    "throwDistance": 60,
+    "grappleFrames": 60, // time to choose push, swap or pin before being reversed
+    "breakFrames": 12,    // both pushed apart: after a swap, or when grabs clash
+    "breakPush": 15,
+    "pushDistance": 60,
     "knockbackGain": 20
   },
   "round": {

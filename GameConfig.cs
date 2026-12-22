@@ -17,6 +17,7 @@ public sealed record GameConfig
 {
     public required ArenaConfig Arena { get; init; }
     public required CharacterConfig Character { get; init; }
+    public required WeightConfig Weight { get; init; }
     public required DashConfig Dash { get; init; }
     public required AttackConfig Attack { get; init; }
     public required GuardConfig Guard { get; init; }
@@ -73,6 +74,12 @@ public sealed record GameConfig
         Require(Character.Width > Fixed64.Zero, "character.width must be more than 0");
         Require(Character.Height > Fixed64.Zero, "character.height must be more than 0");
         Require(Character.WalkSpeed >= Fixed64.Zero, "character.walkSpeed can't be negative");
+        Require(Weight.P1 > Fixed64.Zero && Weight.P1 <= (Fixed64)100, "weight.p1 must be more than 0, up to 100");
+        Require(Weight.P2 > Fixed64.Zero && Weight.P2 <= (Fixed64)100, "weight.p2 must be more than 0, up to 100");
+        Require(Weight.SpeedPenalty >= Fixed64.Zero && Weight.SpeedPenalty <= Fixed64.One, "weight.speedPenalty must be 0 to 1");
+        Require(Weight.KnockbackResistance >= Fixed64.Zero && Weight.KnockbackResistance <= Fixed64.One,
+            "weight.knockbackResistance must be 0 to 1");
+        Require(Weight.Power >= Fixed64.Zero && Weight.Power <= Fixed64.One, "weight.power must be 0 to 1");
         Require(Dash.DoubleTapFrames is >= 1 and <= MaxFrames, "dash.doubleTapFrames must be 1 to 10000");
         Require(Dash.Frames is >= 1 and <= MaxFrames, "dash.frames must be 1 to 10000");
         Require(Dash.TowardDistance >= Fixed64.Zero, "dash.towardDistance can't be negative");
@@ -96,7 +103,9 @@ public sealed record GameConfig
         Require(Grab.RecoveryFrames is >= 0 and <= MaxFrames, "grab.recoveryFrames must be 0 to 10000");
         Require(Grab.Reach >= Fixed64.Zero, "grab.reach can't be negative");
         Require(Grab.GrappleFrames is >= 1 and <= MaxFrames, "grab.grappleFrames must be 1 to 10000");
-        Require(Grab.ThrowDistance >= Fixed64.Zero, "grab.throwDistance can't be negative");
+        Require(Grab.PushDistance >= Fixed64.Zero, "grab.pushDistance can't be negative");
+        Require(Grab.BreakFrames is >= 2 and <= MaxFrames, "grab.breakFrames must be 2 to 10000");
+        Require(Grab.BreakPush >= Fixed64.Zero, "grab.breakPush can't be negative");
         Require(Grab.KnockbackGain >= Fixed64.Zero, "grab.knockbackGain can't be negative");
         Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
         Require(Round.StartDistance >= Character.Width,
@@ -149,6 +158,35 @@ public sealed record CharacterConfig
     public required Fixed64 WalkSpeed { get; init; }
 }
 
+/// <summary>
+/// Each character's weight, and how strongly weight changes what they can do. At weight 1 every
+/// factor is exactly 1. Weight stands for progression, so with sensible settings more must
+/// always be better overall: the slower movement has to cost less than the rest gains.
+/// </summary>
+public sealed record WeightConfig
+{
+    public required Fixed64 P1 { get; init; }
+    public required Fixed64 P2 { get; init; }
+
+    /// <summary>How much weight slows walking and dashing. 0 is not at all, 1 is the most.</summary>
+    public required Fixed64 SpeedPenalty { get; init; }
+    /// <summary>How much weight shortens the distance hits and grapple pushes send the character.</summary>
+    public required Fixed64 KnockbackResistance { get; init; }
+    /// <summary>How much weight strengthens the character's own hits and grapple pushes.</summary>
+    public required Fixed64 Power { get; init; }
+
+    /// <summary>Multiplies walk and dash speed.</summary>
+    public Fixed64 SpeedFactor(Fixed64 weight) => Fixed64.One / Scale(SpeedPenalty, weight);
+    /// <summary>Multiplies the distance the character is sent.</summary>
+    public Fixed64 KnockbackTakenFactor(Fixed64 weight) => Fixed64.One / Scale(KnockbackResistance, weight);
+    /// <summary>Multiplies the knockback the character deals and builds up in the opponent.</summary>
+    public Fixed64 PowerFactor(Fixed64 weight) => Scale(Power, weight);
+
+    // Always more than 0, because weight is more than 0 and strength is at most 1.
+    private static Fixed64 Scale(Fixed64 strength, Fixed64 weight) =>
+        Fixed64.One + strength * (weight - Fixed64.One);
+}
+
 public sealed record DashConfig
 {
     /// <summary>Longest time from the first press of a direction to the second for a double tap.</summary>
@@ -178,7 +216,7 @@ public sealed record AttackConfig
     /// <summary>The same, at full charge.</summary>
     public required Fixed64 ChargedLunge { get; init; }
 
-    /// <summary>Frames a hit or thrown target can't act for, during which they slide back.</summary>
+    /// <summary>Frames a hit or pushed target can't act for, during which they slide back.</summary>
     public required int HitstunFrames { get; init; }
     /// <summary>Pixels an uncharged hit sends a target with no knockback built up.</summary>
     public required Fixed64 Knockback { get; init; }
@@ -208,17 +246,25 @@ public sealed record GrabConfig
     public required int StartupFrames { get; init; }
     /// <summary>Frames during which it can connect.</summary>
     public required int ActiveFrames { get; init; }
-    /// <summary>Frames before the grabber can act, after a miss or a throw.</summary>
+    /// <summary>Frames before the grabber can act, after a miss or a push.</summary>
     public required int RecoveryFrames { get; init; }
 
     /// <summary>Pixels the grab extends from the front of the grabber's rectangle.</summary>
     public required Fixed64 Reach { get; init; }
 
-    /// <summary>How long a grapple lasts. Placeholder until the grapple minigame exists.</summary>
+    /// <summary>
+    /// How long the grappling player has. They can choose push, swap or pin, and change their
+    /// mind, until it runs out. A reversal gives the opponent the same time.
+    /// </summary>
     public required int GrappleFrames { get; init; }
-    /// <summary>Pixels a throw sends a target with no knockback built up.</summary>
-    public required Fixed64 ThrowDistance { get; init; }
-    /// <summary>Pixels each throw adds to how far later hits and throws send the target.</summary>
+    /// <summary>Frames neither can act for while being pushed apart by a break.</summary>
+    public required int BreakFrames { get; init; }
+    /// <summary>Pixels a break pushes each character back. Stops at the arena's edge.</summary>
+    public required Fixed64 BreakPush { get; init; }
+
+    /// <summary>Pixels a grapple push sends a target with no knockback built up.</summary>
+    public required Fixed64 PushDistance { get; init; }
+    /// <summary>Pixels each grapple push adds to how far later hits and pushes send the target.</summary>
     public required Fixed64 KnockbackGain { get; init; }
 
     [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;

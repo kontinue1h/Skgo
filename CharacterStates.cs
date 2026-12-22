@@ -45,6 +45,9 @@ public static class CharacterStates
             case CharacterState.Grab:
                 if (c.StateFrame >= config.Grab.TotalFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
+            case CharacterState.GrappleBreak:
+                if (c.StateFrame >= config.Grab.BreakFrames) UpdateFree(ref c, pressed, doubleTap);
+                break;
             case CharacterState.Grappling:
             case CharacterState.Grappled:
                 break; // Involves both characters, so Simulation ends it.
@@ -58,18 +61,20 @@ public static class CharacterStates
         c.StateFrame = 0;
         c.AttackCharge = 0;
         c.AttackResult = AttackResult.None;
+        c.GrappleChoice = GrappleChoice.None;
     }
 
     /// <summary>How far the character moves itself this frame. Positive is toward the opponent.</summary>
-    public static Fixed64 MoveToward(GameConfig config, in Character c) => c.State switch
+    public static Fixed64 MoveToward(GameConfig config, Fixed64 weight, in Character c) => c.State switch
     {
-        CharacterState.Walk => config.Character.WalkSpeed * (Fixed64)WalkDirection(c.Input),
-        CharacterState.DashToward => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames,
-        CharacterState.DashAway => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames,
+        CharacterState.Walk => config.Character.WalkSpeed * (Fixed64)WalkDirection(c.Input) * config.Weight.SpeedFactor(weight),
+        CharacterState.DashToward => config.Dash.TowardDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
+        CharacterState.DashAway => -config.Dash.AwayDistance / (Fixed64)config.Dash.Frames * config.Weight.SpeedFactor(weight),
         CharacterState.Attack when IsAttackActive(config.Attack, c) =>
             ByCharge(config.Attack, c, config.Attack.Lunge, config.Attack.ChargedLunge) / (Fixed64)config.Attack.ActiveFrames,
         CharacterState.Hitstun => -SlideDistance(c.HitDistance, c.StateFrame, config.Attack.HitstunFrames),
         CharacterState.GuardStun => -SlideDistance(config.Guard.Push, c.StateFrame, config.Guard.StunFrames),
+        CharacterState.GrappleBreak => -SlideDistance(config.Grab.BreakPush, c.StateFrame, config.Grab.BreakFrames),
         _ => Fixed64.Zero,
     };
 
@@ -127,7 +132,7 @@ public static class CharacterStates
     public static bool CanBeGrabbed(AttackConfig attack, in Character c) => c.State switch
     {
         CharacterState.Attack => c.StateFrame >= attack.StartupFrames + attack.ActiveFrames,
-        CharacterState.Hitstun or CharacterState.GuardStun => false,
+        CharacterState.Hitstun or CharacterState.GuardStun or CharacterState.GrappleBreak => false,
         _ => true,
     };
 

@@ -1,3 +1,4 @@
+using System;
 using FixedMathSharp;
 
 namespace skgo;
@@ -35,7 +36,7 @@ public sealed class SimpleAi
         }
 
         if (self.State is CharacterState.Grappling or CharacterState.Grappled)
-            return NextGrappleInput();
+            return NextGrappleInput(config, self);
 
         // Guard is the answer to a charged attack. Decided once per charge, and sometimes missed.
         if (CharacterStates.IsCharging(config.Attack, opponent)
@@ -57,15 +58,25 @@ public sealed class SimpleAi
         return Buttons.None;
     }
 
-    /// <summary>
-    /// TODO: stand-in for the grapple minigame. Holds random buttons for a few frames at a time;
-    /// replace it along with Simulation.UpdateGrappleBetween.
-    /// </summary>
-    private Buttons NextGrappleInput()
+    /// <summary>Waits a moment, then presses its choice and sticks with it. There is nothing to do while grappled.</summary>
+    private Buttons NextGrappleInput(GameConfig config, in Character self)
     {
-        if (_framesLeft <= 0) Plan((Buttons)Range(0, 31), Range(3, 10));
+        if (self.State == CharacterState.Grappled)
+        {
+            Plan(Buttons.None, 0);
+            return Buttons.None;
+        }
+
+        if (self.StateFrame == 0)
+        {
+            // Mostly pushes. A pin always works until difficulty exists, so it is kept rare.
+            int roll = Range(1, 100);
+            Buttons choice = roll <= 60 ? Buttons.Toward : roll <= 90 ? Buttons.Away : Buttons.Grab;
+            Plan(choice, Math.Min(Range(10, 40), config.Grab.GrappleFrames - 1));
+        }
+        if (_framesLeft <= 0) return _hold;
         _framesLeft--;
-        return _hold;
+        return Buttons.None;
     }
 
     private void Choose(GameConfig config, in Character self, in Character opponent)

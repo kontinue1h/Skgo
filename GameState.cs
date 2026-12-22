@@ -34,6 +34,8 @@ public enum CharacterState : byte
     Grappling,
     /// <summary>Held by the opponent, who is <see cref="Grappling"/>.</summary>
     Grappled,
+    /// <summary>Being pushed apart after a grapple swap or when two grabs clash.</summary>
+    GrappleBreak,
 }
 
 /// <summary>
@@ -68,6 +70,9 @@ public struct Character
 
     /// <summary>What the current attack has done so far. Once it has landed it can't land again.</summary>
     public AttackResult AttackResult;
+
+    /// <summary>What this character will do when their time as the grappling player is up. Can change until then.</summary>
+    public GrappleChoice GrappleChoice;
 }
 
 public enum AttackResult : byte
@@ -76,6 +81,15 @@ public enum AttackResult : byte
     None,
     Hit,
     Guarded,
+}
+
+public enum GrappleChoice : byte
+{
+    /// <summary>Nothing chosen yet. If it stays that way the grapple is reversed.</summary>
+    None,
+    Push,
+    Swap,
+    Pin,
 }
 
 public enum RoundResult : byte

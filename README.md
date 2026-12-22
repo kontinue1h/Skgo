@@ -25,7 +25,7 @@ Working:
 - One attack, with hitstun and knockback that grows with each hit taken.
 - Charging an attack by holding the button, for more knockback.
 - Guard, which blocks attacks.
-- Grab, which starts a grapple. For now a grapple always ends in a throw after a fixed time.
+- Grab, which starts a grapple. The grappling player then chooses to push, swap or pin.
 - A debug view: the arena floor, a rectangle and a crosshair for each character, a darker
   colour while guarding, a growing orange bar while charging,
   active attacks in yellow and grabs in magenta, and a readout of FPS and each character's state and knockback.
@@ -34,8 +34,7 @@ Working:
 
 Not built yet:
 
-- The grapple minigame.
-- Grapples that end the round.
+- Difficulty for grapple choices. For now every choice succeeds, so a pin always wins the round.
 - Counting round wins.
 - Snapshots and netcode.
 
@@ -44,11 +43,10 @@ Not built yet:
 - **Grounded only.** There is no jumping or crouching, and none is planned. Characters move
   toward and away from each other by walking and dashing.
 - **Rising stakes instead of a timer.** A round normally has no time limit. Each character has
-  an internal knockback value that builds up as they are hit or thrown; the higher it is, the
-  further attacks and throws send them. Every exchange makes the next one more dangerous, so
+  an internal knockback value that builds up as they are hit or pushed; the higher it is, the
+  further attacks and grapple pushes send them. Every exchange makes the next one more dangerous, so
   rounds move toward an ending without a clock. There is no health bar.
-- **Two ways to win a round.** By ring-out, or (planned) by a grapple, which will be able to end
-  the round outright under certain conditions. Those conditions aren't decided yet.
+- **Two ways to win a round.** By ring-out, or by pinning the opponent in a grapple.
 - **Characters push each other apart.** Overlapping rectangles are separated by moving both
   characters back equally, so walking into a standing opponent pushes them at half speed. At
   an edge, whoever is against it stays put and the other takes the whole push.
@@ -67,6 +65,15 @@ Not built yet:
 - **Attacks lunge.** While an attack is active it carries the attacker forward by
   `attack.lunge`, rising to `attack.chargedLunge` at full charge, so its real range is
   `attack.reach` plus the lunge. It happens on a miss too, which leaves the attacker closer.
+- **Either player can be on either side.** Keys mean left and right on screen. `PlayerKeys`
+  translates them to toward and away, which is all the simulation knows. Which side a player is
+  on is worked out from the positions, never stored. Use `Simulation.SwapSides` to exchange
+  them: it also flips the recorded directions, so a held key keeps its on-screen direction.
+- **Weight.** Each character has a weight, where 1 is normal. It slows walking and dashing, but
+  shortens how far they are knocked back and strengthens their hits and grapple pushes, both in distance
+  and in how much knockback they build up in the opponent. Weight will represent progression
+  later, so heavier must always be better overall: when tuning, keep the slowdown small next to
+  the gains. Lunges and the push from a blocked attack ignore weight.
 - **Charged attacks.** Holding attack past the end of startup pauses it there until the button
   is released or `attack.maxChargeFrames` is reached, when it comes out by itself. Knockback
   rises evenly from `attack.knockback` to `attack.chargedKnockback`. Releasing during startup
@@ -79,18 +86,34 @@ Not built yet:
   guard for `guard.stunFrames`; it doesn't raise their knockback value and can't push them
   out of the arena. The defender recovers before the attacker, so blocking up close leaves
   time to hit back.
-- **Grab and grapple.** A grab ignores guard. When it connects it doesn't throw straight away:
-  it pulls the target in and holds both characters together in a grapple. A minigame will
-  decide how the grapple ends, which can include ending the round; its design will be found by prototyping. Until then the grabber always throws the
-  target after `grab.grappleFrames`, in `UpdateGrappleBetween` in `Simulation.cs`. A throw
-  knocks back like a hit, so it can cause a ring-out. A grab can't catch an attack until the
-  attack is recovering, or anyone who is stunned. If both grabs connect on the same frame,
-  both characters are pushed apart as if they had blocked.
+- **Grab and grapple.** A grab ignores guard. When it connects, it pulls the target in and holds
+  both characters together in a grapple. The grappling player then has
+  `grab.grappleFrames` to choose, and can change their mind; the last choice happens when the
+  time is up:
+
+  | Press | Choice | Outcome | Planned difficulty |
+  |---|---|---|---|
+  | Toward | Push | Knocks the opponent straight back like a hit; can ring them out | Normal |
+  | Away | Swap | Trades places with the opponent, then both are pushed apart | Harder |
+  | Grab | Pin | Wins the round | Hardest |
+
+  Only a new press counts, so a direction still held from walking in chooses nothing. Making no
+  choice **reverses** the grapple: both stay in place, but the opponent becomes the grappling
+  player and gets the same time to choose. A failed attempt could reverse it too, once attempts
+  can fail. **Difficulty isn't built yet, so every
+  choice succeeds.** It will depend on the opponent's knockback value, and how is still to be
+  found by prototyping. The decision is `Decide` in `Simulation.cs`.
+
+  The final game needs a clear visual indicator of the current choice. For now it is debug text
+  above the grappling character.
+
+  A grab can't catch an attack until the attack is recovering, or anyone who is stunned. If both
+  grabs connect on the same frame, both characters are pushed apart.
 - **The AI only presses buttons.** `SimpleAi` reads the state and returns the buttons to hold, so
   the simulation can't tell it from a person. It is there for playing and prototyping alone, not
   as a serious opponent: it approaches, attacks, charges, guards, backs off and grabs at random,
-  and usually guards when it sees a charge. In a grapple it holds random buttons, as a stand-in
-  until the minigame is prototyped.
+  and usually guards when it sees a charge. In a grapple it waits
+  a moment, then mostly pushes, sometimes swaps and rarely pins.
 - **Hitstun tremor is only drawn.** A character in hitstun shakes, but the offset is worked out
   while drawing and never touches `Position`. The crosshair stays still to mark the real position.
 - **Character states are plain data.** A `Character` stores which state it is in and for how
@@ -127,8 +150,8 @@ These are the planned bindings. F5 and F9 don't work yet.
 
 | Action | Player 1 | Player 2 |
 |---|---|---|
-| Toward / away | D / A | J / L |
-| Dash forward / back | double-tap D / A | double-tap J / L |
+| Move left / right | A / D | J / L |
+| Dash left / right | double-tap A / D | double-tap J / L |
 | Guard | Z | B |
 | Attack (hold to charge) | X | N |
 | Grab | C | M |
@@ -138,6 +161,7 @@ These are the planned bindings. F5 and F9 don't work yet.
 | Toggle P2 between keyboard and AI | Tab |
 | Save / load snapshot | F5 / F9 |
 | Reload settings and restart | Space |
+| Debug: swap the players' sides | F1 |
 | Quit | Esc |
 
 ## Settings
@@ -152,13 +176,17 @@ frames.
 | `arena.width` | Arena width; at least `round.startDistance` + `character.width` |
 | `character.width`, `character.height` | Size of both characters |
 | `character.walkSpeed` | Walk speed, toward and away |
+| `weight.p1`, `weight.p2` | Each player's weight; 1 is normal |
+| `weight.speedPenalty` | How strongly weight slows walking and dashing, 0 to 1 |
+| `weight.knockbackResistance` | How strongly weight shortens knockback taken, 0 to 1 |
+| `weight.power` | How strongly weight strengthens hits and grapple pushes, 0 to 1 |
 | `dash.doubleTapFrames` | Longest gap between the two presses of a double tap |
 | `dash.frames` | How long a dash lasts |
 | `dash.towardDistance`, `dash.awayDistance` | How far a dash goes in each direction |
 | `attack.startupFrames`, `attack.activeFrames`, `attack.recoveryFrames` | Length of each part of an attack |
 | `attack.reach` | How far an attack extends from the front of the attacker |
 | `attack.lunge`, `attack.chargedLunge` | How far an attack carries the attacker forward, uncharged and at full charge |
-| `attack.hitstunFrames` | How long a hit or thrown target can't act |
+| `attack.hitstunFrames` | How long a hit or pushed target can't act |
 | `attack.knockback` | How far an uncharged hit sends a target with no knockback built up |
 | `attack.chargedKnockback` | The same, at full charge |
 | `attack.maxChargeFrames` | Longest an attack can be charged; 0 turns charging off |
@@ -166,11 +194,12 @@ frames.
 | `guard.stunFrames` | How long a blocked attack holds the defender in guard |
 | `guard.chargedRecoveryFrames` | Extra recovery for the attacker when a fully charged attack is blocked |
 | `guard.push` | How far a blocked attack pushes the defender |
-| `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab; recovery also follows a throw |
+| `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab; recovery also follows a push |
 | `grab.reach` | How far a grab extends from the front of the grabber |
-| `grab.grappleFrames` | How long a grapple lasts (placeholder until the minigame exists) |
-| `grab.throwDistance` | How far a throw sends a target with no knockback built up |
-| `grab.knockbackGain` | How much further each throw makes later hits and throws send them |
+| `grab.grappleFrames` | How long the grappling player has to choose before being reversed |
+| `grab.breakFrames`, `grab.breakPush` | After a swap or clashing grabs: how long both are pushed apart, and how far |
+| `grab.pushDistance` | How far a grapple push sends a target with no knockback built up |
+| `grab.knockbackGain` | How much further each push makes later hits and pushes send them |
 | `round.startDistance` | Distance between the characters' centres at the start of a round |
 | `round.endPauseFrames` | How long play freezes after a round ends |
 
@@ -200,12 +229,13 @@ on your system before building. `Content/font.otf` is a different font and isn't
 | Path | Contents |
 |---|---|
 | `Program.cs` | Entry point |
-| `Game1.cs` | MonoGame game class (setup, keyboard input, update, draw) |
+| `Game1.cs` | MonoGame game class (setup, update, draw, on-screen text) |
 | `settings.json` | The values a match is played with |
 | `GameConfig.cs` | The settings and their valid ranges |
 | `SettingsFile.cs` | Finds and reads `settings.json` |
 | `GameState.cs` | Everything that changes during a match, as a value: `GameState`, `Character` and the `Buttons` a player holds |
 | `CharacterStates.cs` | What each character state does and can change into |
+| `PlayerKeys.cs` | Keyboard layouts, and turning keys into `Buttons` |
 | `SimpleAi.cs` | Rudimentary AI; returns buttons like a player |
 | `Simulation.cs` | The game rules: the starting state and `Step` |
 | `DebugRenderer.cs` | Draws the arena and characters as rectangles using a 1x1 texture |

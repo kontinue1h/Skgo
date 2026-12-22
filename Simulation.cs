@@ -36,17 +36,67 @@ public static class Simulation
             return next;
         }
 
+        Buttons pressed1 = input1 & ~next.P1.Input;
+        Buttons pressed2 = input2 & ~next.P2.Input;
         CharacterStates.Update(config, ref next.P1, input1);
         CharacterStates.Update(config, ref next.P2, input2);
         Move(config, ref next.P1, ref next.P2);
-        UpdateGrapple(config, ref next.P1, ref next.P2);
+        RoundResult pin = UpdateGrapple(config, ref next.P1, ref next.P2, pressed1, pressed2);
         ResolveAttacks(config, ref next.P1, ref next.P2);
         ResolveGrabs(config, ref next.P1, ref next.P2);
 
-        next.Result = CheckRingOut(config.Arena, next);
+        next.Result = pin != RoundResult.None ? pin : CheckRingOut(config.Arena, next);
         if (next.Result != RoundResult.None)
             next.PauseFrames = config.Round.EndPauseFrames;
         return next;
+    }
+
+    /// <summary>Which side P1 is on. Always worked out from the positions, so it can't go out of date.</summary>
+    public static bool IsP1OnLeft(in Character p1, in Character p2) => p1.Position.X <= p2.Position.X;
+
+    /// <summary>
+    /// Returns the state with the characters' X positions exchanged. Does nothing between rounds.
+    /// </summary>
+    public static GameState SwapSides(in GameState state)
+    {
+        if (state.Result != RoundResult.None) return state;
+
+        GameState next = state;
+        ExchangePositions(ref next.P1, ref next.P2);
+        return next;
+    }
+
+    /// <remarks>
+    /// Toward and away also trade places on screen, so the directions already recorded are
+    /// flipped to match. Otherwise a key held through the swap would count as a new press, and
+    /// presses of two different keys could make a double tap.
+    /// </remarks>
+    private static void ExchangePositions(ref Character a, ref Character b)
+    {
+        Fixed64 aX = a.Position.X;
+        a.Position = new FixVector2(b.Position.X, a.Position.Y);
+        b.Position = new FixVector2(aX, b.Position.Y);
+        FlipDirections(ref a);
+        FlipDirections(ref b);
+    }
+
+    /// <summary>A round won by a pin rather than a ring-out: it ends with the grapple still on.</summary>
+    public static bool IsPin(in GameState state) =>
+        state.Result != RoundResult.None
+        && (state.P1.State == CharacterState.Grappling || state.P2.State == CharacterState.Grappling);
+
+    private static void FlipDirections(ref Character c)
+    {
+        c.Input = Flip(c.Input);
+        c.TapDirection = Flip(c.TapDirection);
+    }
+
+    private static Buttons Flip(Buttons input)
+    {
+        Buttons flipped = input & ~(Buttons.Toward | Buttons.Away);
+        if ((input & Buttons.Toward) != 0) flipped |= Buttons.Away;
+        if ((input & Buttons.Away) != 0) flipped |= Buttons.Toward;
+        return flipped;
     }
 
     /// <summary>
@@ -62,8 +112,8 @@ public static class Simulation
         Fixed64 p2Distance = AttackKnockback(config.Attack, p2);
         if (p1Hits) p1.AttackResult = CharacterStates.IsGuarding(p2) ? AttackResult.Guarded : AttackResult.Hit;
         if (p2Hits) p2.AttackResult = CharacterStates.IsGuarding(p1) ? AttackResult.Guarded : AttackResult.Hit;
-        if (p1Hits) ApplyHit(config.Attack, ref p2, p1Distance);
-        if (p2Hits) ApplyHit(config.Attack, ref p1, p2Distance);
+        if (p1Hits) ApplyHit(config, config.Weight.P1, config.Weight.P2, ref p2, p1Distance);
+        if (p2Hits) ApplyHit(config, config.Weight.P2, config.Weight.P1, ref p1, p2Distance);
     }
 
     /// <summary>An attack reaches forward from the front of the attacker's rectangle.</summary>
@@ -77,21 +127,29 @@ public static class Simulation
     private static Fixed64 AttackKnockback(AttackConfig attack, in Character attacker) =>
         CharacterStates.ByCharge(attack, attacker, attack.Knockback, attack.ChargedKnockback);
 
-    private static void ApplyHit(AttackConfig attack, ref Character target, Fixed64 distance)
+    private static void ApplyHit(
+        GameConfig config, Fixed64 attackerWeight, Fixed64 targetWeight, ref Character target, Fixed64 distance)
     {
         if (CharacterStates.IsGuarding(target))
         {
             CharacterStates.Enter(ref target, CharacterState.GuardStun);
             return;
         }
-        KnockBack(ref target, distance, attack.KnockbackGain);
+        KnockBack(config.Weight, attackerWeight, targetWeight, ref target, distance, config.Attack.KnockbackGain);
     }
 
-    private static void KnockBack(ref Character target, Fixed64 distance, Fixed64 gain)
+    /// <summary>
+    /// The attacker's weight strengthens both the distance and the gain. The target's weight
+    /// shortens the whole slide, including what they have built up.
+    /// </summary>
+    private static void KnockBack(
+        WeightConfig weight, Fixed64 attackerWeight, Fixed64 targetWeight,
+        ref Character target, Fixed64 distance, Fixed64 gain)
     {
+        Fixed64 power = weight.PowerFactor(attackerWeight);
         CharacterStates.Enter(ref target, CharacterState.Hitstun);
-        target.HitDistance = distance + target.Knockback;
-        target.Knockback += gain;
+        target.HitDistance = (distance * power + target.Knockback) * weight.KnockbackTakenFactor(targetWeight);
+        target.Knockback += gain * power;
     }
 
     /// <summary>Whether something reaching forward from the front of a character touches the other.</summary>
@@ -105,9 +163,7 @@ public static class Simulation
         bool p2Grabs = GrabLands(config, p2, p1);
         if (p1Grabs && p2Grabs)
         {
-            // Pushed apart just as if both had blocked an attack.
-            CharacterStates.Enter(ref p1, CharacterState.GuardStun);
-            CharacterStates.Enter(ref p2, CharacterState.GuardStun);
+            BreakApart(ref p1, ref p2);
         }
         else if (p1Grabs) StartGrapple(config, ref p1, ref p2);
         else if (p2Grabs) StartGrapple(config, ref p2, ref p1);
@@ -129,26 +185,75 @@ public static class Simulation
             grabber.Position.X + (targetOnRight ? width : -width), target.Position.Y);
     }
 
-    private static void UpdateGrapple(GameConfig config, ref Character p1, ref Character p2)
+    /// <summary>Returns the winner if the grapple ended the round, otherwise None.</summary>
+    private static RoundResult UpdateGrapple(
+        GameConfig config, ref Character p1, ref Character p2, Buttons pressed1, Buttons pressed2)
     {
-        if (p1.State == CharacterState.Grappling) UpdateGrappleBetween(config, ref p1, ref p2);
-        else if (p2.State == CharacterState.Grappling) UpdateGrappleBetween(config, ref p2, ref p1);
+        WeightConfig weight = config.Weight;
+        if (p1.State == CharacterState.Grappling)
+            return Decide(config, weight.P1, weight.P2, ref p1, ref p2, pressed1) ? RoundResult.P1Wins : RoundResult.None;
+        if (p2.State == CharacterState.Grappling)
+            return Decide(config, weight.P2, weight.P1, ref p2, ref p1, pressed2) ? RoundResult.P2Wins : RoundResult.None;
+        return RoundResult.None;
     }
 
-    /// <remarks>
-    /// TODO: placeholder for the grapple minigame. For now the grabber always throws the target
-    /// after a fixed time. The minigame should decide the outcome here instead, from both
-    /// characters' <see cref="Character.Input"/>.
-    /// </remarks>
-    private static void UpdateGrappleBetween(GameConfig config, ref Character grabber, ref Character target)
+    /// <summary>
+    /// The grappling player's decision: toward for push, away for swap, grab for pin. It can be
+    /// changed until the grapple's time is up, and only then happens. Returns true if the target
+    /// was pinned.
+    /// </summary>
+    private static bool Decide(
+        GameConfig config, Fixed64 grapplerWeight, Fixed64 targetWeight,
+        ref Character grappler, ref Character target, Buttons pressed)
     {
-        GrabConfig grab = config.Grab;
-        if (grabber.StateFrame < grab.GrappleFrames) return;
+        // Only new presses count, because toward is often still held from walking in. Pressing
+        // two choices at once changes nothing.
+        grappler.GrappleChoice = (pressed & (Buttons.Toward | Buttons.Away | Buttons.Grab)) switch
+        {
+            Buttons.Toward => GrappleChoice.Push,
+            Buttons.Away => GrappleChoice.Swap,
+            Buttons.Grab => GrappleChoice.Pin,
+            _ => grappler.GrappleChoice,
+        };
+        if (grappler.StateFrame < config.Grab.GrappleFrames) return false;
 
-        KnockBack(ref target, grab.ThrowDistance, grab.KnockbackGain);
-        // The grabber goes through the grab's recovery, so a throw doesn't lead to a free hit.
-        CharacterStates.Enter(ref grabber, CharacterState.Grab);
-        grabber.StateFrame = grab.StartupFrames + grab.ActiveFrames;
+        // TODO: every choice succeeds for now. Push is meant to be normal, swap harder and pin
+        // the hardest, all depending on the target's knockback value.
+        switch (grappler.GrappleChoice)
+        {
+            case GrappleChoice.Push:
+                KnockBack(config.Weight, grapplerWeight, targetWeight, ref target,
+                    config.Grab.PushDistance, config.Grab.KnockbackGain);
+                // The grappler goes through the grab's recovery, so a push doesn't lead to a free hit.
+                CharacterStates.Enter(ref grappler, CharacterState.Grab);
+                grappler.StateFrame = config.Grab.StartupFrames + config.Grab.ActiveFrames;
+                return false;
+            case GrappleChoice.Swap:
+                ExchangePositions(ref grappler, ref target);
+                BreakApart(ref grappler, ref target);
+                return false;
+            case GrappleChoice.Pin:
+                return true; // Both stay in the grapple while the round's result is shown.
+            default:
+                Reverse(ref grappler, ref target);
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// The grapple stays in place, but the target becomes the grappling player with a full turn
+    /// to choose. For making no choice, and later for a failed attempt.
+    /// </summary>
+    private static void Reverse(ref Character grappler, ref Character target)
+    {
+        CharacterStates.Enter(ref grappler, CharacterState.Grappled);
+        CharacterStates.Enter(ref target, CharacterState.Grappling);
+    }
+
+    private static void BreakApart(ref Character a, ref Character b)
+    {
+        CharacterStates.Enter(ref a, CharacterState.GrappleBreak);
+        CharacterStates.Enter(ref b, CharacterState.GrappleBreak);
     }
 
     /// <summary>A character is out once their centre is past an edge. Both out on the same frame is a draw.</summary>
@@ -167,12 +272,14 @@ public static class Simulation
     private static void Move(GameConfig config, ref Character p1, ref Character p2)
     {
         // Sides are taken before moving, so characters can't pass through each other at any speed.
-        bool p1OnLeft = p1.Position.X <= p2.Position.X;
+        bool p1OnLeft = IsP1OnLeft(p1, p2);
         ref Character left = ref p1OnLeft ? ref p1 : ref p2;
         ref Character right = ref p1OnLeft ? ref p2 : ref p1;
+        Fixed64 leftMove = CharacterStates.MoveToward(config, p1OnLeft ? config.Weight.P1 : config.Weight.P2, left);
+        Fixed64 rightMove = CharacterStates.MoveToward(config, p1OnLeft ? config.Weight.P2 : config.Weight.P1, right);
 
-        MoveX(ref left, LimitRetreat(left, CharacterStates.MoveToward(config, left), RoomLeft(config.Arena, left)));
-        MoveX(ref right, -LimitRetreat(right, CharacterStates.MoveToward(config, right), RoomRight(config.Arena, right)));
+        MoveX(ref left, LimitRetreat(left, leftMove, RoomLeft(config.Arena, left)));
+        MoveX(ref right, -LimitRetreat(right, rightMove, RoomRight(config.Arena, right)));
 
         PushApart(config, ref left, ref right);
     }

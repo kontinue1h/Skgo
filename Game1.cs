@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using FixedMathSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
@@ -70,12 +71,16 @@ public class Game1 : Game
         if (keyboard.IsKeyDown(Keys.Tab) && _previousKeyboard.IsKeyUp(Keys.Tab))
             _p2IsAi = !_p2IsAi;
 
+        // Debug: force a side swap. Done before reading input, so the keys already match the new sides.
+        if (keyboard.IsKeyDown(Keys.F1) && _previousKeyboard.IsKeyUp(Keys.F1))
+            _state = Simulation.SwapSides(_state);
+
+        bool p1OnLeft = Simulation.IsP1OnLeft(_state.P1, _state.P2);
+        Buttons input1 = PlayerKeys.P1.Read(keyboard, isOnLeft: p1OnLeft);
         Buttons input2 = _p2IsAi
             ? _ai.NextInput(_config, _state, self: _state.P2, opponent: _state.P1)
-            : ReadButtons(keyboard, toward: Keys.J, away: Keys.L, attack: Keys.N, guard: Keys.B, grab: Keys.M);
-        _state = Simulation.Step(_config, _state,
-            ReadButtons(keyboard, toward: Keys.D, away: Keys.A, attack: Keys.X, guard: Keys.Z, grab: Keys.C),
-            input2);
+            : PlayerKeys.P2.Read(keyboard, isOnLeft: !p1OnLeft);
+        _state = Simulation.Step(_config, _state, input1, input2);
 
         if (keyboard.IsKeyDown(Keys.Space) && _previousKeyboard.IsKeyUp(Keys.Space))
             ReloadSettings();
@@ -117,26 +122,38 @@ public class Game1 : Game
         return result.Append(line).ToString();
     }
 
-    private static Buttons ReadButtons(KeyboardState keyboard, Keys toward, Keys away, Keys attack, Keys guard, Keys grab)
+    private static string CharacterText(string name, bool isOnLeft, in Character c, Fixed64 weight) =>
+        $"{name} [{(isOnLeft ? "left" : "right")}]: {c.State} {c.StateFrame}  knockback +{(int)c.Knockback}  weight {(float)weight:0.##}";
+
+    private static string ResultText(in GameState state)
     {
-        Buttons buttons = Buttons.None;
-        if (keyboard.IsKeyDown(toward)) buttons |= Buttons.Toward;
-        if (keyboard.IsKeyDown(away)) buttons |= Buttons.Away;
-        if (keyboard.IsKeyDown(attack)) buttons |= Buttons.Attack;
-        if (keyboard.IsKeyDown(guard)) buttons |= Buttons.Guard;
-        if (keyboard.IsKeyDown(grab)) buttons |= Buttons.Grab;
-        return buttons;
+        if (state.Result == RoundResult.Draw) return "Double ring-out! Draw";
+        string winner = state.Result == RoundResult.P1Wins ? "Player 1" : "Player 2";
+        return $"{(Simulation.IsPin(state) ? "Pin" : "Ring-out")}! {winner} wins";
     }
 
-    private static string CharacterText(string name, in Character c) =>
-        $"{name}: {c.State} {c.StateFrame}  knockback +{(int)c.Knockback}";
-
-    private static string ResultText(RoundResult result) => result switch
+    /// <summary>
+    /// Debug stand-in for a proper visual indicator: writes the current choice above the head of
+    /// a grappling character. Drawn in screen space, so the text stays readable at any zoom.
+    /// </summary>
+    private void DrawGrappleChoice(in Character c)
     {
-        RoundResult.P1Wins => "Ring-out! Player 1 wins",
-        RoundResult.P2Wins => "Ring-out! Player 2 wins",
-        _ => "Double ring-out! Draw",
-    };
+        if (c.State != CharacterState.Grappling) return;
+        string text = c.GrappleChoice == GrappleChoice.None ? "CHOOSE" : c.GrappleChoice.ToString().ToUpperInvariant();
+        var head = new Vector2((float)c.Position.X, (float)(c.Position.Y - _config.Character.Height));
+        Vector2 size = _spriteFont.MeasureString(text);
+        Vector2 position = Vector2.Transform(head, _camera.ViewMatrix(_config.Arena)) - new Vector2(size.X / 2, size.Y + 8);
+        _spriteBatch.DrawString(_spriteFont, text, Vector2.Round(position), Color.Yellow);
+    }
+
+    /// <summary>The choices open to whoever is grappling, or null when there is no grapple.</summary>
+    private static string GrappleText(in GameState state, GrabConfig grab)
+    {
+        bool isP1 = state.P1.State == CharacterState.Grappling;
+        if (!isP1 && state.P2.State != CharacterState.Grappling) return null;
+        int framesLeft = grab.GrappleFrames - (isP1 ? state.P1 : state.P2).StateFrame;
+        return $"{(isP1 ? "P1" : "P2")} grapple: toward = push, away = swap, grab = pin  ({framesLeft})";
+    }
 
     protected override void Draw(GameTime gameTime)
     {
@@ -153,10 +170,18 @@ public class Game1 : Game
         _spriteBatch.End();
         _spriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, Matrix.CreateTranslation(1,1,1));
         _spriteBatch.DrawString(_spriteFont, $"FPS: {fps:F0}", new Vector2(5,5), Color.White);
-        _spriteBatch.DrawString(_spriteFont, CharacterText("P1", _state.P1), new Vector2(5,25), Color.White);
-        _spriteBatch.DrawString(_spriteFont, CharacterText(_p2IsAi ? "P2 (AI)" : "P2", _state.P2), new Vector2(5,45), Color.White);
+        bool p1OnLeft = Simulation.IsP1OnLeft(_state.P1, _state.P2);
+        _spriteBatch.DrawString(_spriteFont, CharacterText("P1", p1OnLeft, _state.P1, _config.Weight.P1), new Vector2(5,25), Color.White);
+        _spriteBatch.DrawString(_spriteFont, CharacterText(_p2IsAi ? "P2 (AI)" : "P2", !p1OnLeft, _state.P2, _config.Weight.P2), new Vector2(5,45), Color.White);
         if (_state.Result != RoundResult.None)
-            _spriteBatch.DrawString(_spriteFont, ResultText(_state.Result), new Vector2(5,65), Color.White);
+            _spriteBatch.DrawString(_spriteFont, ResultText(_state), new Vector2(5,65), Color.White);
+        else
+        {
+            DrawGrappleChoice(_state.P1);
+            DrawGrappleChoice(_state.P2);
+        }
+        if (_state.Result == RoundResult.None && GrappleText(_state, _config.Grab) is string grappleText)
+            _spriteBatch.DrawString(_spriteFont, grappleText, new Vector2(5,65), Color.White);
         if (_settingsError != null)
             _spriteBatch.DrawString(_spriteFont,
                 FitText(_spriteFont, $"Settings not reloaded: {_settingsError}", GraphicsDevice.Viewport.Width - 10),
