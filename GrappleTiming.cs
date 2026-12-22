@@ -16,6 +16,8 @@ public readonly struct GrappleTiming
     public readonly int SweepFrames;
     /// <summary>Frames until the attempt fails by itself: the same number of crossings at any speed.</summary>
     public readonly int TotalFrames;
+    /// <summary>Whether the grappled player braced for the right choice, which makes the point faster.</summary>
+    public readonly bool IsBraced;
     public readonly Fixed64 ZoneStart;
     public readonly Fixed64 ZoneEnd;
     /// <summary>Whether the player has stopped the point.</summary>
@@ -32,6 +34,9 @@ public readonly struct GrappleTiming
 
         SweepFrames = GetSweepFrames(
             config, grappler.GrappleChoice, target.Knockback, isP1 ? config.Weight.P2 : config.Weight.P1);
+        IsBraced = config.Timing.Bracing && target.GrappleChoice == grappler.GrappleChoice;
+        if (IsBraced)
+            SweepFrames = System.Math.Max(2, (int)((Fixed64)SweepFrames * config.Timing.BracedSweepFactor));
         TotalFrames = SweepFrames * config.Timing.Sweeps;
 
         // The zone's place changes every attempt, but is worked out from the frame the attempt

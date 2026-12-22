@@ -22,6 +22,9 @@ public sealed class SimpleAi
     /// <summary>The most it will expect an attack, so that guarding is never certain. Out of 100.</summary>
     private const int MaxExpectAttack = 80;
 
+    /// <summary>How close to its choice locking in a grapple it makes a late change of choice.</summary>
+    private const int LateChoiceFrames = 8;
+
     private uint _random;
 
     /// <summary>How likely it thinks an attack is, from what the opponent has been doing. Out of 100.</summary>
@@ -37,6 +40,8 @@ public sealed class SimpleAi
     private Buttons _dashDirection;
     /// <summary>Walking in from a distance, which stops on reaching attack range.</summary>
     private bool _isApproaching;
+    /// <summary>What it will switch to at the last moment in a grapple, or None.</summary>
+    private Buttons _lateChoice;
 
     /// <param name="seed">Any number but 0.</param>
     public SimpleAi(uint seed = 12345) => _random = seed == 0 ? 1 : seed;
@@ -52,8 +57,10 @@ public sealed class SimpleAi
 
         if (self.State == CharacterState.GrappleTiming)
             return NextTimingInput(config, state, self);
-        if (self.State is CharacterState.Grappling or CharacterState.Grappled)
+        if (self.State == CharacterState.Grappling)
             return NextGrappleInput(config, self);
+        if (self.State == CharacterState.Grappled)
+            return NextBraceInput(config, self, opponent);
 
         WatchForAttacks(opponent);
 
@@ -85,24 +92,56 @@ public sealed class SimpleAi
         return Buttons.None;
     }
 
-    /// <summary>Waits a moment, then presses its choice and sticks with it. There is nothing to do while grappled.</summary>
+    /// <summary>
+    /// Waits a moment, then presses its choice. Half the time it plans another for just before
+    /// the choice locks.
+    /// </summary>
     private Buttons NextGrappleInput(GameConfig config, in Character self)
     {
-        if (self.State == CharacterState.Grappled)
-        {
-            Plan(Buttons.None, 0);
-            return Buttons.None;
-        }
-
+        int framesUntilLocked = config.Grab.LastChoiceFrame - self.StateFrame;
         if (self.StateFrame == 0)
         {
-            int roll = Range(1, 100);
-            Buttons choice = roll <= 50 ? Buttons.Toward : roll <= 75 ? Buttons.Away : Buttons.Grab;
-            Plan(choice, Math.Min(Range(10, 40), config.Grab.GrappleFrames - 1));
+            Plan(RandomChoice(), Math.Min(Range(10, 40), config.Grab.LastChoiceFrame - 1));
+            _lateChoice = Chance(50) ? RandomChoice() : Buttons.None;
+        }
+        if (_lateChoice != Buttons.None && framesUntilLocked <= LateChoiceFrames)
+        {
+            // Let go for a frame first, so it counts as a new press.
+            if (framesUntilLocked == LateChoiceFrames) return Buttons.None;
+            return _lateChoice;
         }
         if (_framesLeft <= 0) return _hold;
         _framesLeft--;
         return Buttons.None;
+    }
+
+    /// <summary>Braces once, usually for the choice it can see and otherwise at random.</summary>
+    private Buttons NextBraceInput(GameConfig config, in Character self, in Character grappler)
+    {
+        if (self.StateFrame == 0)
+            Plan(Buttons.None, Math.Min(Range(25, 55), config.Grab.GrappleFrames - 1));
+        if (_framesLeft > 0)
+        {
+            _framesLeft--;
+            return Buttons.None;
+        }
+        if (_hold == Buttons.None)
+        {
+            _hold = !Chance(60) ? RandomChoice() : grappler.GrappleChoice switch
+            {
+                GrappleChoice.Push => Buttons.Toward,
+                GrappleChoice.Swap => Buttons.Away,
+                GrappleChoice.Pin => Buttons.Grab,
+                _ => RandomChoice(),
+            };
+        }
+        return _hold;
+    }
+
+    private Buttons RandomChoice()
+    {
+        int roll = Range(1, 100);
+        return roll <= 50 ? Buttons.Toward : roll <= 75 ? Buttons.Away : Buttons.Grab;
     }
 
     /// <summary>Aims for the middle of the zone, but presses up to a few frames early or late.</summary>

@@ -107,6 +107,8 @@ public sealed record GameConfig
         Require(Grab.Reach >= Fixed64.Zero, "grab.reach can't be negative");
         Require(Grab.GrappleFrames is >= 1 and <= MaxFrames, "grab.grappleFrames must be 1 to 10000");
         Require(Grab.PushDistance >= Fixed64.Zero, "grab.pushDistance can't be negative");
+        Require(Grab.ChoiceLockFrames >= 0 && Grab.ChoiceLockFrames < Grab.GrappleFrames,
+            "grab.choiceLockFrames must be 0 or more, and less than grab.grappleFrames");
         Require(Grab.MaxReversals is >= 0 and <= MaxFrames, "grab.maxReversals must be 0 to 10000");
         Require(Grab.PushFollow >= Fixed64.Zero, "grab.pushFollow can't be negative");
         Require(Grab.PushRecoveryFrames is >= 2 and <= MaxFrames, "grab.pushRecoveryFrames must be 2 to 10000");
@@ -125,6 +127,8 @@ public sealed record GameConfig
         Require(IsSweep(Timing.PinSweepFrames), "timing.pinSweepFrames must be 2 to timing.maxSweepFrames");
         Require(Timing.SweepFramesPerKnockback >= Fixed64.Zero && Timing.SweepFramesPerKnockback <= (Fixed64)100,
             "timing.sweepFramesPerKnockback must be 0 to 100");
+        Require(Timing.BracedSweepFactor > Fixed64.Zero && Timing.BracedSweepFactor <= Fixed64.One,
+            "timing.bracedSweepFactor must be more than 0, up to 1");
         Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
         Require(Round.StartDistance >= Character.Width,
             "round.startDistance must be at least character.width, or the characters start overlapping");
@@ -282,6 +286,11 @@ public sealed record GrabConfig
     /// </summary>
     public required int GrappleFrames { get; init; }
     /// <summary>
+    /// The choice can't change for this long before the time runs out, so the opponent has a
+    /// moment to brace for it.
+    /// </summary>
+    public required int ChoiceLockFrames { get; init; }
+    /// <summary>
     /// How many times in a row a grapple can be reversed. The next failure breaks both apart, so
     /// a grapple always ends.
     /// </summary>
@@ -318,6 +327,8 @@ public sealed record GrabConfig
     public required Fixed64 KnockbackGain { get; init; }
 
     [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
+    /// <summary>The last frame of a grapple on which the choice can change.</summary>
+    [JsonIgnore] public int LastChoiceFrame => GrappleFrames - ChoiceLockFrames;
 }
 
 /// <summary>The timing challenge that decides whether a grapple choice succeeds.</summary>
@@ -337,6 +348,14 @@ public sealed record TimingConfig
     public required Fixed64 SweepFramesPerKnockback { get; init; }
     /// <summary>The slowest a crossing can get.</summary>
     public required int MaxSweepFrames { get; init; }
+
+    /// <summary>
+    /// Prototype: the grappled player can brace for one of the choices. If they are right, the
+    /// point crosses faster.
+    /// </summary>
+    public required bool Bracing { get; init; }
+    /// <summary>A crossing's time is multiplied by this when they braced for the right choice.</summary>
+    public required Fixed64 BracedSweepFactor { get; init; }
 
     /// <summary>How many times the point crosses the bar before the attempt fails by itself.</summary>
     public required int Sweeps { get; init; }

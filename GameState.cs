@@ -75,7 +75,10 @@ public struct Character
     /// <summary>The current attack has already hit or been blocked, so it can't land again.</summary>
     public bool AttackHasLanded;
 
-    /// <summary>What this character will do when their time as the grappling player is up. Can change until then.</summary>
+    /// <summary>
+    /// For the grappling player, what they will do when their time is up. For the grappled one,
+    /// the choice they are bracing for. Both can change until then.
+    /// </summary>
     public GrappleChoice GrappleChoice;
 
     /// <summary>

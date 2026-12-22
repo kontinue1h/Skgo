@@ -36,6 +36,8 @@ During a grapple, the player in control chooses with the same keys:
 | Pin | Grab |
 | Stop the point in the timing challenge | Attack |
 
+The other player braces for push, swap or pin with the same keys.
+
 | Global | Key |
 |---|---|
 | Switch P2 between keyboard and AI | Tab |
@@ -125,14 +127,20 @@ same frame, both characters are pushed apart.
 
 A grapple holds both characters in place, and has two parts.
 
-**1. Choose.** The grappling player has a set time to choose, and can change their mind until it
-runs out:
+**1. Choose.** The grappling player has a set time to choose. They can change their mind until
+shortly before it runs out, when the choice locks:
 
 | Choice | Outcome if it succeeds | Difficulty |
 |---|---|---|
 | Push | Knocks the opponent straight back like a hit; can ring them out | Normal |
 | Swap | Trades places with the opponent, then both are pushed apart, neither ahead | Normal |
 | Pin | Wins the round | Hardest |
+
+**Bracing (prototype, on by default):** meanwhile, the grappled player can guess the choice. They
+can change their mind until the time runs out, which is slightly after the choice locks. If they are right, the point moves about a third
+faster. A wrong guess costs nothing. The grappling player's choice is visible but the brace stays
+hidden until the bar appears, so showing one choice and switching late is a bluff. The lock
+gives the grappled player a brief chance to answer it. Nothing chosen by then counts as no choice.
 
 **2. Stop the point.** A bar appears with a point sweeping back and forth. Pressing attack stops it.
 Stopping it in the green zone carries out the choice.
@@ -184,7 +192,8 @@ serious opponent. It approaches, attacks, charges, guards, backs off and grabs a
   charge gives it enough time, it charges its own attack or grabs.
 - It usually guards when it sees a charge, and after being hit.
 
-In a grapple it pushes half the time and otherwise swaps or pins, then aims for the middle of the
+In a grapple it pushes half the time and otherwise swaps or pins, sometimes switching at the last
+moment. When grappled it usually braces for the choice it sees. On the bar it aims for the middle of the
 zone but can be a few frames off.
 
 **The debug view** draws characters as rectangles:
@@ -265,6 +274,7 @@ and comments are allowed.
 | `grab.startupFrames`, `grab.activeFrames`, `grab.recoveryFrames` | Length of each part of a grab |
 | `grab.reach` | How far a grab extends from the front of the grabber |
 | `grab.grappleFrames` | How long the grappling player has to choose |
+| `grab.choiceLockFrames` | How long before the time runs out the choice locks; the longer it is, the easier the choice is to brace for |
 | `grab.maxReversals` | How many times in a row a grapple can be reversed before a failure breaks both apart |
 | `grab.failShifts` | Prototype: `true` if a failed grapple shifts both characters toward the side of whoever failed |
 | `grab.failShiftDistance`, `grab.failShiftFrames` | How far they shift, and how long it takes |
@@ -282,6 +292,8 @@ and comments are allowed.
 | `timing.pushSweepFrames`, `timing.swapSweepFrames`, `timing.pinSweepFrames` | How long the point takes to cross the bar once for each choice, against an opponent with no knockback; lower is harder |
 | `timing.sweepFramesPerKnockback` | How much each point of the opponent's knockback value adds to that |
 | `timing.maxSweepFrames` | The slowest it can get |
+| `timing.bracing` | Prototype: `true` if the grappled player can brace for a choice |
+| `timing.bracedSweepFactor` | A right brace multiplies the crossing time by this; lower is harder. Crossings shorter than 1 / `timing.zone` frames can skip the zone |
 | `timing.sweeps` | How many times the point crosses the bar before the attempt fails |
 | `timing.stopFrames` | How long the stopped point is shown before the result |
 

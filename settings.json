@@ -49,6 +49,7 @@
     "recoveryFrames": 20,
     "reach": 30,
     "grappleFrames": 60, // time to choose push, swap or pin before being reversed
+    "choiceLockFrames": 15, // the choice can't change this close to the end, but the opponent can still brace
     "maxReversals": 2,   // reversals in a row before the next failure breaks both apart
     "failShifts": true, // prototype: failing shifts both toward the side of whoever failed
     "failShiftDistance": 40,
@@ -66,9 +67,11 @@
     // Time for the point to cross the bar once, against an opponent with no knockback. Lower is harder.
     "pushSweepFrames": 45,
     "swapSweepFrames": 45,
-    "pinSweepFrames": 15,
+    "pinSweepFrames": 30, // braced, below 20 the point can skip a zone of 0.05
     "sweepFramesPerKnockback": 0.3, // the more knockback they have built up, the slower it gets
     "maxSweepFrames": 100,
+    "bracing": true,           // prototype: the grappled player can guess the choice
+    "bracedSweepFactor": 0.67, // a right guess multiplies the crossing time by this
     "sweeps": 2, // how many times it crosses before the attempt fails
     "stopFrames": 40   // how long the stopped point is shown
   },

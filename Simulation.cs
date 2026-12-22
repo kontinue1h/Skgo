@@ -205,6 +205,7 @@ public static class Simulation
         if (grappler.State == CharacterState.Grappling)
         {
             ShiftAfterFailure(config.Grab, ref grappler, ref target);
+            if (config.Timing.Bracing) target.GrappleChoice = ReadChoice(target.GrappleChoice, isP1 ? pressed2 : pressed1);
             Decide(config.Grab, ref grappler, ref target, pressed);
             return RoundResult.None;
         }
@@ -232,15 +233,10 @@ public static class Simulation
     /// </summary>
     private static void Decide(GrabConfig grab, ref Character grappler, ref Character target, Buttons pressed)
     {
-        // Only new presses count, because toward is often still held from walking in. Pressing
-        // two choices at once changes nothing.
-        GrappleChoice choice = (pressed & (Buttons.Toward | Buttons.Away | Buttons.Grab)) switch
-        {
-            Buttons.Toward => GrappleChoice.Push,
-            Buttons.Away => GrappleChoice.Swap,
-            Buttons.Grab => GrappleChoice.Pin,
-            _ => grappler.GrappleChoice,
-        };
+        // Locks even with nothing chosen. Otherwise waiting would be a way to avoid being read.
+        GrappleChoice choice = grappler.StateFrame <= grab.LastChoiceFrame
+            ? ReadChoice(grappler.GrappleChoice, pressed)
+            : grappler.GrappleChoice;
         grappler.GrappleChoice = choice;
         if (grappler.StateFrame < grab.GrappleFrames) return;
 
@@ -254,6 +250,19 @@ public static class Simulation
         grappler.GrappleChoice = choice;
         grappler.GrappleReversals = reversals;
     }
+
+    /// <summary>
+    /// The choice after this frame's input. Only new presses count, because toward is often still
+    /// held from walking in. Pressing two choices at once changes nothing.
+    /// </summary>
+    private static GrappleChoice ReadChoice(GrappleChoice current, Buttons pressed) =>
+        (pressed & (Buttons.Toward | Buttons.Away | Buttons.Grab)) switch
+        {
+            Buttons.Toward => GrappleChoice.Push,
+            Buttons.Away => GrappleChoice.Swap,
+            Buttons.Grab => GrappleChoice.Pin,
+            _ => current,
+        };
 
     private enum Attempt { Running, Succeeded, Failed }
 

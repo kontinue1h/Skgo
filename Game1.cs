@@ -143,8 +143,19 @@ public class Game1 : Game
     /// </summary>
     private void DrawGrappleChoice(in Character c)
     {
-        if (!CharacterStates.IsGrappler(c)) return;
-        string text = c.GrappleChoice == GrappleChoice.None ? "CHOOSE" : c.GrappleChoice.ToString().ToUpperInvariant();
+        string choice = c.GrappleChoice.ToString().ToUpperInvariant();
+        bool inTiming = _state.P1.State == CharacterState.GrappleTiming || _state.P2.State == CharacterState.GrappleTiming;
+        string text;
+        if (CharacterStates.IsGrappler(c))
+        {
+            bool isLocked = c.State == CharacterState.GrappleTiming || c.StateFrame >= _config.Grab.LastChoiceFrame;
+            text = c.GrappleChoice != GrappleChoice.None ? (isLocked ? $"{choice} (locked)" : choice)
+                : isLocked ? "TOO LATE" : "CHOOSE";
+        }
+        // What they brace for stays hidden until the bar appears, when neither can change any more.
+        else if (c.State == CharacterState.Grappled && inTiming && c.GrappleChoice != GrappleChoice.None)
+            text = new GrappleTiming(_config, _state).IsBraced ? $"BRACED {choice}!" : $"braced {choice}";
+        else return;
         var head = new Vector2((float)c.Position.X, (float)(c.Position.Y - _config.Character.Height));
         Vector2 size = _spriteFont.MeasureString(text);
         Vector2 position = Vector2.Transform(head, _camera.ViewMatrix(_config.Arena)) - new Vector2(size.X / 2, size.Y + 8);
@@ -152,7 +163,7 @@ public class Game1 : Game
     }
 
     /// <summary>The choices open to whoever is grappling, or null when there is no grapple.</summary>
-    private static string GrappleText(in GameState state, GrabConfig grab)
+    private static string GrappleText(in GameState state, GameConfig config)
     {
         bool isP1 = CharacterStates.IsGrappler(state.P1);
         if (!isP1 && !CharacterStates.IsGrappler(state.P2)) return null;
@@ -160,7 +171,10 @@ public class Game1 : Game
         string name = isP1 ? "P1" : "P2";
         if (grappler.State == CharacterState.GrappleTiming)
             return $"{name}: press attack to stop the point in the green zone";
-        return $"{name} grapple: toward = push, away = swap, grab = pin  ({grab.GrappleFrames - grappler.StateFrame})";
+        string brace = config.Timing.Bracing ? $"  {(isP1 ? "P2" : "P1")}: brace for one with the same keys" : "";
+        int framesLeft = config.Grab.LastChoiceFrame - grappler.StateFrame;
+        string time = framesLeft > 0 ? framesLeft.ToString() : "locked";
+        return $"{name} grapple: toward = push, away = swap, grab = pin  ({time}){brace}";
     }
 
     private void DrawTimingBar()
@@ -197,7 +211,7 @@ public class Game1 : Game
             DrawGrappleChoice(_state.P2);
             DrawTimingBar();
         }
-        if (_state.Result == RoundResult.None && GrappleText(_state, _config.Grab) is string grappleText)
+        if (_state.Result == RoundResult.None && GrappleText(_state, _config) is string grappleText)
             _spriteBatch.DrawString(_spriteFont, grappleText, new Vector2(5,65), Color.White);
         if (_settingsError != null)
             _spriteBatch.DrawString(_spriteFont,
