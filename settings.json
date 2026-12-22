@@ -78,6 +78,7 @@
   },
   "round": {
     "startDistance": 200, // between the characters' centres
-    "endPauseFrames": 60  // controls disabled after a round ends
+    "endPauseFrames": 60, // controls disabled after a round ends
+    "winsNeeded": 2       // rounds to win the match; 0 is endless
   }
 }

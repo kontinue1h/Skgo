@@ -120,8 +120,12 @@ public struct GameState
     public int Frame;
 
     public RoundResult Result;
-    /// <summary>Frames left before the next round starts, once <see cref="Result"/> is set.</summary>
+    /// <summary>Frames left before the next round starts, once <see cref="Result"/> is set. Stays at 0 after the last round.</summary>
     public int PauseFrames;
+
+    /// <summary>Rounds each player has won this match.</summary>
+    public int P1Wins;
+    public int P2Wins;
 
     public Character P1;
     public Character P2;

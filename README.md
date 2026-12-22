@@ -6,16 +6,17 @@ to knock each other out of the arena, or pin each other in a grapple.
 This README starts with how to play, then covers tuning, and ends with how the code works.
 
 1. [Controls](#controls)
-2. [Running the game](#running-the-game)
-3. [How a round works](#how-a-round-works)
-4. [Movement](#movement)
-5. [Combat](#combat)
-6. [Grappling](#grappling)
-7. [Weight](#weight)
-8. [Playing alone and debugging](#playing-alone-and-debugging)
-9. [Settings](#settings)
-10. [How the code works](#how-the-code-works)
-11. [Not built yet](#not-built-yet)
+2. [Modes](#modes)
+3. [Running the game](#running-the-game)
+4. [How a round works](#how-a-round-works)
+5. [Movement](#movement)
+6. [Combat](#combat)
+7. [Grappling](#grappling)
+8. [Weight](#weight)
+9. [Playing alone and debugging](#playing-alone-and-debugging)
+10. [Settings](#settings)
+11. [How the code works](#how-the-code-works)
+12. [Not built yet](#not-built-yet)
 
 ## Controls
 
@@ -40,10 +41,22 @@ The other player braces for push, swap or pin with the same keys.
 
 | Global | Key |
 |---|---|
+| Choose in a menu | Up / Down (or W / S) and Enter |
+| Back to the menu; quits from the menu | Esc |
+| Reload settings and restart the match | Space |
+
+| Practice only | Key |
+|---|---|
 | Switch P2 between keyboard and AI | Tab |
-| Reload settings and restart | Space |
 | Debug: swap the players' sides | F1 |
-| Quit | Esc |
+| Debug: raise P1's / P2's knockback value | hold F2 / F3 |
+
+## Modes
+
+- **Vs. CPU:** P2 is the AI. The first to win `round.winsNeeded` rounds wins the match, followed by
+  a choice of rematch or menu.
+- **Practice:** nobody plays P2, unless someone uses their keys or Tab switches the AI on. Rounds
+  are endless and not counted.
 
 ## Running the game
 
@@ -64,7 +77,9 @@ There are two ways to win a round:
   out on the same frame, the round is a draw.
 - **Pin:** a choice in a [grapple](#grappling).
 
-The result is shown and the controls are disabled briefly, then a new round starts. Everything keeps
+The result is shown and the controls are disabled briefly, then a new round starts. The first
+player to win `round.winsNeeded` rounds wins the match, and a draw counts for nobody. After the last
+round the controls stay disabled until a rematch. Everything keeps
 moving meanwhile, so slides and attacks play out, but nothing can change the result.
 
 **Stakes rise instead of a timer running down.** A round normally has no time limit, and there is
@@ -185,7 +200,7 @@ keep the slowdown small next to the gains. Lunges and the push from a blocked at
 
 ## Playing alone and debugging
 
-**The AI** plays P2 when switched on with Tab. It is a sparring partner for prototyping, not a
+**The AI** plays P2 in Vs. CPU, and in Practice when switched on with Tab. It is a sparring partner for prototyping, not a
 serious opponent. It approaches, attacks, charges, guards, backs off and grabs at random, but:
 
 - The more you attack, the more it guards. This fades when you stop, so mix in grabs.
@@ -220,7 +235,8 @@ The text in the corner shows each player's side, state, knockback value and weig
 
 All the values a match is played with are in `settings.json`. Edit it while playing and press Space
 to restart the match with the new values. If the file has a mistake, the error is shown on screen
-and the match carries on with the old values. A mistake when the game starts stops it instead.
+and the match carries on with the old values. If there is a mistake when a match is
+started from the menu, the error is shown there instead.
 
 Distances are in pixels, speeds in pixels per frame and times in frames, at 60 per second. Decimals
 and comments are allowed.
@@ -246,6 +262,7 @@ crossing time × `timing.zone`. One frame is mostly luck, and three is a fair te
 | `character.walkSpeed` | Walk speed, toward and away |
 | `round.startDistance` | Distance between the characters' centres at the start of a round |
 | `round.endPauseFrames` | How long the controls are disabled after a round ends, before the next one starts |
+| `round.winsNeeded` | Rounds a player must win to win the match; 0 is endless |
 
 ### Weight
 
@@ -324,7 +341,7 @@ crossing time × `timing.zone`. One frame is mostly luck, and three is a fair te
 - **The rules are one pure function.** `Simulation.Step(config, state, input1, input2)` returns the
   next state, and reads and changes nothing else. This is for rollback netcode, which keeps old
   states and steps them again with corrected inputs. Drawing, input and the AI may read the state
-  but never change it. The F1 debug swap is the one exception.
+  but never change it. The debug keys F1 to F3 are the exception.
 - **The state is plain data.** `GameState` and everything in it are structs with no references, so
   assigning one copies all of it. Don't store anything that can be worked out, such as whether an
   attack is active or which side a player is on.
@@ -366,7 +383,11 @@ Add it to the matching record in `GameConfig.cs`, to `Validate` if it has a vali
 | `SettingsFile.cs` | Finds and reads `settings.json`: the project's own when run from its build folder, otherwise the copy next to the executable |
 | **Drawing and setup** | |
 | `Program.cs` | Entry point |
-| `Game1.cs` | MonoGame game class: setup, update, draw and on-screen text |
+| `Match.cs` | One match being played: its config, state and who controls each player. Started with `MatchOptions` |
+| `Game1.cs` | MonoGame game class: the window, loading assets, and running the current screen |
+| `Screens.cs` | `IScreen`, which every screen implements, and the input and assets they are given |
+| `Menu/` | `MenuScreen` (the main menu) and `MenuList` (the list of choices that menus use) |
+| `MatchScreen.cs` | Plays a `Match` in one of the modes, and draws it with its on-screen text |
 | `DebugRenderer.cs` | Draws the arena and characters as rectangles |
 | `Camera.cs` | Fixed view that zooms to fit the arena |
 | `Content/` | Font and texture sources, built through `Content/Content.mgcb` |
@@ -375,7 +396,6 @@ Add it to the matching record in `GameConfig.cs`, to `Validate` if it has a vali
 
 - Anything for the grappled player to do during a grapple
 - A proper visual indicator for the current grapple choice
-- Counting round wins
 - Saving and loading snapshots, planned for F5 and F9
 - Rollback netcode
 - Progression through weight

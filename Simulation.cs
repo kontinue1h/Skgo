@@ -7,14 +7,17 @@ namespace skgo;
 /// <summary>The game rules. Pure and deterministic: fixed-point only, no clock, devices or stored state.</summary>
 public static class Simulation
 {
-    public static GameState CreateInitialState(GameConfig config) => StartRound(config, frame: 0);
+    public static GameState CreateInitialState(GameConfig config) => StartRound(config, default);
 
-    private static GameState StartRound(GameConfig config, int frame)
+    /// <summary>Everything is reset except what lasts for the whole match.</summary>
+    private static GameState StartRound(GameConfig config, in GameState previous)
     {
         Fixed64 offset = config.Round.StartDistance * FixedMathUtil.Half;
         return new GameState
         {
-            Frame = frame,
+            Frame = previous.Frame,
+            P1Wins = previous.P1Wins,
+            P2Wins = previous.P2Wins,
             P1 = new Character { Position = new FixVector2(-offset, Fixed64.Zero) },
             P2 = new Character { Position = new FixVector2(offset, Fixed64.Zero) },
         };
@@ -29,10 +32,11 @@ public static class Simulation
         bool roundOver = next.Result != RoundResult.None;
         if (roundOver)
         {
-            next.PauseFrames--;
-            if (next.PauseFrames <= 0)
+            if (next.PauseFrames > 0) next.PauseFrames--;
+            // After the last round it stays like this until a new match is started from outside.
+            if (next.PauseFrames == 0 && !IsMatchOver(config, next))
             {
-                next = StartRound(config, next.Frame);
+                next = StartRound(config, next);
                 // So a button held into the new round doesn't count as a new press.
                 next.P1.Input = input1;
                 next.P2.Input = input2;
@@ -57,8 +61,19 @@ public static class Simulation
         next.Result = pin != RoundResult.None ? pin : CheckRingOut(config.Arena, next);
         if (next.Result != RoundResult.None)
             next.PauseFrames = config.Round.EndPauseFrames;
+        // A draw counts for nobody.
+        if (next.Result == RoundResult.P1Wins) next.P1Wins++;
+        if (next.Result == RoundResult.P2Wins) next.P2Wins++;
         return next;
     }
+
+    /// <summary>
+    /// Whether someone has won enough rounds, from the frame they win the last one. The winner of
+    /// that round, in <see cref="GameState.Result"/>, is the winner of the match.
+    /// </summary>
+    public static bool IsMatchOver(GameConfig config, in GameState state) =>
+        config.Round.WinsNeeded > 0
+        && (state.P1Wins >= config.Round.WinsNeeded || state.P2Wins >= config.Round.WinsNeeded);
 
     /// <summary>Which side P1 is on. Always worked out from the positions, so it can't go out of date.</summary>
     public static bool IsP1OnLeft(in Character p1, in Character p2) => p1.Position.X <= p2.Position.X;

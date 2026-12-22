@@ -131,6 +131,7 @@ public sealed record GameConfig
             "timing.sweepFramesPerKnockback must be 0 to 100");
         Require(Timing.BracedSweepFactor > Fixed64.Zero && Timing.BracedSweepFactor <= Fixed64.One,
             "timing.bracedSweepFactor must be more than 0, up to 1");
+        Require(Round.WinsNeeded is >= 0 and <= 100, "round.winsNeeded must be 0 to 100");
         Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
         Require(Round.StartDistance >= Character.Width,
             "round.startDistance must be at least character.width, or the characters start overlapping");
@@ -387,4 +388,7 @@ public sealed record RoundConfig
 
     /// <summary>How long the controls are disabled after a round ends, before the next one starts.</summary>
     public required int EndPauseFrames { get; init; }
+
+    /// <summary>Rounds a player must win to win the match. 0 is endless.</summary>
+    public required int WinsNeeded { get; init; }
 }
