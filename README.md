@@ -34,6 +34,7 @@ During a grapple, the player in control chooses with the same keys:
 | Push | Toward the opponent |
 | Swap | Away from the opponent |
 | Pin | Grab |
+| Stop the point in the timing challenge | Attack |
 
 | Global | Key |
 |---|---|
@@ -120,23 +121,31 @@ same frame, both characters are pushed apart.
 
 ## Grappling
 
-A grapple holds both characters in place. The grappling player has a set time to choose, and can
-change their mind until it runs out. The last choice then happens:
+A grapple holds both characters in place, and has two parts.
 
-| Choice | Outcome | Planned difficulty |
+**1. Choose.** The grappling player has a set time to choose, and can change their mind until it
+runs out:
+
+| Choice | Outcome if it succeeds | Difficulty |
 |---|---|---|
 | Push | Knocks the opponent straight back like a hit; can ring them out | Normal |
 | Swap | Trades places with the opponent, then both are pushed apart | Harder |
-| Pin | Wins the round | Hardest |
+| Pin | Wins the round | Hardest; impossible until they have built up some knockback |
 
-- **Every choice succeeds for now.** Difficulty will depend on the opponent's knockback value, and
-  how is to be found by prototyping.
-- **Making no choice reverses the grapple.** Both stay in place, but the opponent becomes the
-  grappling player, with the same time to choose. A failed attempt could do this too, once attempts
-  can fail.
-- **Only new presses count,** so a direction still held from walking in chooses nothing.
-- **The current choice is shown** above the grappling character. This is debug text, and the final
-  game needs a clear visual indicator instead.
+**2. Stop the point.** A bar appears with a point sweeping back and forth. Pressing attack stops it.
+Stopping it in the green zone carries out the choice.
+
+- The zone is wider for easier choices, and widens with the opponent's knockback value. A heavier
+  opponent's knockback counts for less.
+- The zone is in a different place each time.
+- There is only one try. Missing, or never stopping the point, fails.
+
+**Failing reverses the grapple,** and so does making no choice. Both stay in place, but the opponent
+becomes the grappling player, with the full time to choose.
+
+Only new presses count in both parts, so a button still held from before does nothing. The current
+choice is shown above the grappling character. This is debug text, and the final game needs a clear
+visual indicator instead.
 
 **Prototype, off by default:** with `dash.startsGrapple` on, touching the opponent during a dash
 toward them also starts a grapple, by the same rules as a grab.
@@ -156,8 +165,8 @@ keep the slowdown small next to the gains. Lunges and the push from a blocked at
 
 **The AI** plays P2 when switched on with Tab. It is a sparring partner for prototyping, not a
 serious opponent. It approaches, attacks, charges, guards, backs off and grabs at random, and
-usually guards when it sees a charge. In a grapple it waits a moment, then mostly pushes, sometimes
-swaps and rarely pins.
+usually guards when it sees a charge. In a grapple it pushes half the time and otherwise swaps or
+pins, then aims for the middle of the zone but can be a few frames off.
 
 **The debug view** draws characters as rectangles:
 
@@ -241,6 +250,19 @@ and comments are allowed.
 | `grab.knockbackGain` | How much each push adds to the target's knockback value |
 | `grab.breakFrames`, `grab.breakPush` | After a swap or clashing grabs: how long both are pushed apart, and how far |
 
+### Timing challenge
+
+Zones are fractions of the bar, so 0.25 is a quarter of it.
+
+| Field | Meaning |
+|---|---|
+| `timing.sweepFrames` | How long the point takes to cross the bar once; lower is harder |
+| `timing.sweeps` | How many times it crosses before the attempt fails |
+| `timing.stopFrames` | How long the stopped point is shown before the result |
+| `timing.pushZone`, `timing.swapZone`, `timing.pinZone` | Zone for each choice against an opponent with no knockback; below 0 means they need some first |
+| `timing.zonePerKnockback` | How much each point of the opponent's knockback value adds to the zone |
+| `timing.maxZone` | The widest the zone can get |
+
 ## How the code works
 
 ### Principles
@@ -277,7 +299,8 @@ Add it to the matching record in `GameConfig.cs`, to `Validate` if it has a vali
 | Path | Contents |
 |---|---|
 | **Simulation** | |
-| `Simulation.cs` | The game rules: the starting state and `Step`. Grapple choices are in `Decide` |
+| `Simulation.cs` | The game rules: the starting state and `Step`. Grapples are in `UpdateGrapple` |
+| `GrappleTiming.cs` | The timing challenge: where the point and the zone are |
 | `CharacterStates.cs` | What each character state does and can change into |
 | `GameState.cs` | Everything that changes during a match, and the `Buttons` a player holds |
 | `GameConfig.cs` | The settings and their valid ranges |
@@ -296,7 +319,7 @@ Add it to the matching record in `GameConfig.cs`, to `Validate` if it has a vali
 
 ## Not built yet
 
-- Difficulty for grapple choices
+- Anything for the grappled player to do during a grapple
 - A proper visual indicator for the current grapple choice
 - Counting round wins
 - Saving and loading snapshots, planned for F5 and F9

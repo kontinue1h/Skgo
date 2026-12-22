@@ -75,6 +75,11 @@ public class Game1 : Game
         if (keyboard.IsKeyDown(Keys.F1) && _previousKeyboard.IsKeyUp(Keys.F1))
             _state = Simulation.SwapSides(_state);
 
+        if (keyboard.IsKeyDown(Keys.F2))
+            _state.P1.Knockback++;
+        if (keyboard.IsKeyDown(Keys.F3))
+            _state.P2.Knockback++;
+
         bool p1OnLeft = Simulation.IsP1OnLeft(_state.P1, _state.P2);
         Buttons input1 = PlayerKeys.P1.Read(keyboard, isOnLeft: p1OnLeft);
         Buttons input2 = _p2IsAi
@@ -138,7 +143,7 @@ public class Game1 : Game
     /// </summary>
     private void DrawGrappleChoice(in Character c)
     {
-        if (c.State != CharacterState.Grappling) return;
+        if (!CharacterStates.IsGrappler(c)) return;
         string text = c.GrappleChoice == GrappleChoice.None ? "CHOOSE" : c.GrappleChoice.ToString().ToUpperInvariant();
         var head = new Vector2((float)c.Position.X, (float)(c.Position.Y - _config.Character.Height));
         Vector2 size = _spriteFont.MeasureString(text);
@@ -149,10 +154,21 @@ public class Game1 : Game
     /// <summary>The choices open to whoever is grappling, or null when there is no grapple.</summary>
     private static string GrappleText(in GameState state, GrabConfig grab)
     {
-        bool isP1 = state.P1.State == CharacterState.Grappling;
-        if (!isP1 && state.P2.State != CharacterState.Grappling) return null;
-        int framesLeft = grab.GrappleFrames - (isP1 ? state.P1 : state.P2).StateFrame;
-        return $"{(isP1 ? "P1" : "P2")} grapple: toward = push, away = swap, grab = pin  ({framesLeft})";
+        bool isP1 = CharacterStates.IsGrappler(state.P1);
+        if (!isP1 && !CharacterStates.IsGrappler(state.P2)) return null;
+        Character grappler = isP1 ? state.P1 : state.P2;
+        string name = isP1 ? "P1" : "P2";
+        if (grappler.State == CharacterState.GrappleTiming)
+            return $"{name}: press attack to stop the point in the green zone";
+        return $"{name} grapple: toward = push, away = swap, grab = pin  ({grab.GrappleFrames - grappler.StateFrame})";
+    }
+
+    private void DrawTimingBar(in Character c)
+    {
+        if (c.State != CharacterState.GrappleTiming) return;
+        const int width = 480, height = 28;
+        var bar = new Rectangle((GraphicsDevice.Viewport.Width - width) / 2, GraphicsDevice.Viewport.Height / 5, width, height);
+        _debug.DrawTimingBar(_spriteBatch, _config, _state, c, bar);
     }
 
     protected override void Draw(GameTime gameTime)
@@ -179,6 +195,8 @@ public class Game1 : Game
         {
             DrawGrappleChoice(_state.P1);
             DrawGrappleChoice(_state.P2);
+            DrawTimingBar(_state.P1);
+            DrawTimingBar(_state.P2);
         }
         if (_state.Result == RoundResult.None && GrappleText(_state, _config.Grab) is string grappleText)
             _spriteBatch.DrawString(_spriteFont, grappleText, new Vector2(5,65), Color.White);

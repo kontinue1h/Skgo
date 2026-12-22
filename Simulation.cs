@@ -41,7 +41,7 @@ public static class Simulation
         CharacterStates.Update(config, ref next.P1, input1);
         CharacterStates.Update(config, ref next.P2, input2);
         Move(config, ref next.P1, ref next.P2);
-        RoundResult pin = UpdateGrapple(config, ref next.P1, ref next.P2, pressed1, pressed2);
+        RoundResult pin = UpdateGrapple(config, ref next, pressed1, pressed2);
         ResolveAttacks(config, ref next.P1, ref next.P2);
         ResolveGrabs(config, ref next.P1, ref next.P2);
 
@@ -83,7 +83,7 @@ public static class Simulation
     /// <summary>A round won by a pin rather than a ring-out: it ends with the grapple still on.</summary>
     public static bool IsPin(in GameState state) =>
         state.Result != RoundResult.None
-        && (state.P1.State == CharacterState.Grappling || state.P2.State == CharacterState.Grappling);
+        && (CharacterStates.IsGrappler(state.P1) || CharacterStates.IsGrappler(state.P2));
 
     private static void FlipDirections(ref Character c)
     {
@@ -193,63 +193,104 @@ public static class Simulation
     }
 
     /// <summary>Returns the winner if the grapple ended the round, otherwise None.</summary>
-    private static RoundResult UpdateGrapple(
-        GameConfig config, ref Character p1, ref Character p2, Buttons pressed1, Buttons pressed2)
+    private static RoundResult UpdateGrapple(GameConfig config, ref GameState state, Buttons pressed1, Buttons pressed2)
     {
-        WeightConfig weight = config.Weight;
-        if (p1.State == CharacterState.Grappling)
-            return Decide(config, weight.P1, weight.P2, ref p1, ref p2, pressed1) ? RoundResult.P1Wins : RoundResult.None;
-        if (p2.State == CharacterState.Grappling)
-            return Decide(config, weight.P2, weight.P1, ref p2, ref p1, pressed2) ? RoundResult.P2Wins : RoundResult.None;
-        return RoundResult.None;
+        bool isP1 = CharacterStates.IsGrappler(state.P1);
+        if (!isP1 && !CharacterStates.IsGrappler(state.P2)) return RoundResult.None;
+
+        ref Character grappler = ref isP1 ? ref state.P1 : ref state.P2;
+        ref Character target = ref isP1 ? ref state.P2 : ref state.P1;
+        Buttons pressed = isP1 ? pressed1 : pressed2;
+
+        if (grappler.State == CharacterState.Grappling)
+        {
+            Decide(config.Grab, ref grappler, ref target, pressed);
+            return RoundResult.None;
+        }
+
+        switch (AttemptTiming(config, state, ref grappler, pressed))
+        {
+            case Attempt.Failed:
+                Reverse(ref grappler, ref target);
+                return RoundResult.None;
+            case Attempt.Succeeded when grappler.GrappleChoice == GrappleChoice.Pin:
+                return isP1 ? RoundResult.P1Wins : RoundResult.P2Wins; // Both stay in the grapple while the result is shown.
+            case Attempt.Succeeded:
+                (Fixed64 grapplerWeight, Fixed64 targetWeight) =
+                    isP1 ? (config.Weight.P1, config.Weight.P2) : (config.Weight.P2, config.Weight.P1);
+                PushOrSwap(config, grapplerWeight, targetWeight, ref grappler, ref target);
+                return RoundResult.None;
+            default:
+                return RoundResult.None;
+        }
     }
 
     /// <summary>
     /// The grappling player's decision: toward for push, away for swap, grab for pin. It can be
-    /// changed until the grapple's time is up, and only then happens. Returns true if the target
-    /// was pinned.
+    /// changed until the time is up, and then has to be carried out in the timing challenge.
     /// </summary>
-    private static bool Decide(
-        GameConfig config, Fixed64 grapplerWeight, Fixed64 targetWeight,
-        ref Character grappler, ref Character target, Buttons pressed)
+    private static void Decide(GrabConfig grab, ref Character grappler, ref Character target, Buttons pressed)
     {
         // Only new presses count, because toward is often still held from walking in. Pressing
         // two choices at once changes nothing.
-        grappler.GrappleChoice = (pressed & (Buttons.Toward | Buttons.Away | Buttons.Grab)) switch
+        GrappleChoice choice = (pressed & (Buttons.Toward | Buttons.Away | Buttons.Grab)) switch
         {
             Buttons.Toward => GrappleChoice.Push,
             Buttons.Away => GrappleChoice.Swap,
             Buttons.Grab => GrappleChoice.Pin,
             _ => grappler.GrappleChoice,
         };
-        if (grappler.StateFrame < config.Grab.GrappleFrames) return false;
+        grappler.GrappleChoice = choice;
+        if (grappler.StateFrame < grab.GrappleFrames) return;
 
-        // TODO: every choice succeeds for now. Push is meant to be normal, swap harder and pin
-        // the hardest, all depending on the target's knockback value.
-        switch (grappler.GrappleChoice)
+        if (choice == GrappleChoice.None)
         {
-            case GrappleChoice.Push:
-                KnockBack(config.Weight, grapplerWeight, targetWeight, ref target,
-                    config.Grab.PushDistance, config.Grab.KnockbackGain);
-                // The grappler goes through the grab's recovery, so a push doesn't lead to a free hit.
-                CharacterStates.Enter(ref grappler, CharacterState.Grab);
-                grappler.StateFrame = config.Grab.StartupFrames + config.Grab.ActiveFrames;
-                return false;
-            case GrappleChoice.Swap:
-                ExchangePositions(ref grappler, ref target);
-                BreakApart(ref grappler, ref target);
-                return false;
-            case GrappleChoice.Pin:
-                return true; // Both stay in the grapple while the round's result is shown.
-            default:
-                Reverse(ref grappler, ref target);
-                return false;
+            Reverse(ref grappler, ref target);
+            return;
         }
+        CharacterStates.Enter(ref grappler, CharacterState.GrappleTiming);
+        grappler.GrappleChoice = choice;
+    }
+
+    private enum Attempt { Running, Succeeded, Failed }
+
+    /// <summary>
+    /// A new press of attack stops the point, once. The stopped point is shown for a moment
+    /// before the result. Never stopping it is a failure.
+    /// </summary>
+    private static Attempt AttemptTiming(GameConfig config, in GameState state, ref Character grappler, Buttons pressed)
+    {
+        TimingConfig timing = config.Timing;
+        if (!GrappleTiming.IsStopped(grappler))
+        {
+            if ((pressed & Buttons.Attack) != 0) grappler.TimingStopFrame = grappler.StateFrame;
+            else return grappler.StateFrame >= timing.TotalFrames ? Attempt.Failed : Attempt.Running;
+        }
+        if (grappler.StateFrame < grappler.TimingStopFrame + timing.StopFrames) return Attempt.Running;
+
+        return GrappleTiming.IsInZone(GrappleTiming.Point(timing, grappler), GrappleTiming.Zone(config, state))
+            ? Attempt.Succeeded
+            : Attempt.Failed;
+    }
+
+    private static void PushOrSwap(
+        GameConfig config, Fixed64 grapplerWeight, Fixed64 targetWeight, ref Character grappler, ref Character target)
+    {
+        if (grappler.GrappleChoice == GrappleChoice.Swap)
+        {
+            ExchangePositions(ref grappler, ref target);
+            BreakApart(ref grappler, ref target);
+            return;
+        }
+        KnockBack(config.Weight, grapplerWeight, targetWeight, ref target, config.Grab.PushDistance, config.Grab.KnockbackGain);
+        // The grappler goes through the grab's recovery, so a push doesn't lead to a free hit.
+        CharacterStates.Enter(ref grappler, CharacterState.Grab);
+        grappler.StateFrame = config.Grab.StartupFrames + config.Grab.ActiveFrames;
     }
 
     /// <summary>
     /// The grapple stays in place, but the target becomes the grappling player with a full turn
-    /// to choose. For making no choice, and later for a failed attempt.
+    /// to choose. For making no choice, or failing the timing challenge.
     /// </summary>
     private static void Reverse(ref Character grappler, ref Character target)
     {

@@ -49,6 +49,7 @@ public static class CharacterStates
                 if (c.StateFrame >= config.Grab.BreakFrames) UpdateFree(ref c, pressed, doubleTap);
                 break;
             case CharacterState.Grappling:
+            case CharacterState.GrappleTiming:
             case CharacterState.Grappled:
                 break; // Involves both characters, so Simulation ends it.
         }
@@ -62,6 +63,7 @@ public static class CharacterStates
         c.AttackCharge = 0;
         c.AttackHasLanded = false;
         c.GrappleChoice = GrappleChoice.None;
+        c.TimingStopFrame = 0;
     }
 
     /// <summary>How far the character moves itself this frame. Positive is toward the opponent.</summary>
@@ -143,6 +145,10 @@ public static class CharacterStates
         CharacterState.Hitstun or CharacterState.GuardStun or CharacterState.GrappleBreak => false,
         _ => true,
     };
+
+    /// <summary>In control of a grapple, whether still choosing or already attempting the choice.</summary>
+    public static bool IsGrappler(in Character c) =>
+        c.State is CharacterState.Grappling or CharacterState.GrappleTiming;
 
     public static bool IsGuarding(in Character c) =>
         c.State is CharacterState.Guard or CharacterState.GuardStun;

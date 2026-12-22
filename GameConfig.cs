@@ -22,6 +22,7 @@ public sealed record GameConfig
     public required AttackConfig Attack { get; init; }
     public required GuardConfig Guard { get; init; }
     public required GrabConfig Grab { get; init; }
+    public required TimingConfig Timing { get; init; }
     public required RoundConfig Round { get; init; }
 
     /// <summary>Keeps the arithmetic on frame counts well clear of overflow.</summary>
@@ -109,12 +110,23 @@ public sealed record GameConfig
         Require(Grab.BreakFrames is >= 2 and <= MaxFrames, "grab.breakFrames must be 2 to 10000");
         Require(Grab.BreakPush >= Fixed64.Zero, "grab.breakPush can't be negative");
         Require(Grab.KnockbackGain >= Fixed64.Zero, "grab.knockbackGain can't be negative");
+        Require(Timing.SweepFrames is >= 2 and <= MaxFrames, "timing.sweepFrames must be 2 to 10000");
+        Require(Timing.Sweeps is >= 1 and <= 100, "timing.sweeps must be 1 to 100");
+        Require(Timing.StopFrames is >= 0 and <= MaxFrames, "timing.stopFrames must be 0 to 10000");
+        Require(Timing.MaxZone > Fixed64.Zero && Timing.MaxZone <= Fixed64.One, "timing.maxZone must be more than 0, up to 1");
+        Require(IsZone(Timing.PushZone), "timing.pushZone must be -10 to 1");
+        Require(IsZone(Timing.SwapZone), "timing.swapZone must be -10 to 1");
+        Require(IsZone(Timing.PinZone), "timing.pinZone must be -10 to 1");
+        Require(Timing.ZonePerKnockback >= Fixed64.Zero && Timing.ZonePerKnockback <= Fixed64.One,
+            "timing.zonePerKnockback must be 0 to 1");
         Require(Round.EndPauseFrames >= 1, "round.endPauseFrames must be at least 1");
         Require(Round.StartDistance >= Character.Width,
             "round.startDistance must be at least character.width, or the characters start overlapping");
         Require(Arena.Width - Character.Width >= Round.StartDistance,
             "arena.width must be at least round.startDistance + character.width, so both characters fit");
     }
+
+    private static bool IsZone(Fixed64 zone) => zone >= (Fixed64)(-10) && zone <= Fixed64.One;
 
     private static void Require(bool ok, string message)
     {
@@ -274,6 +286,31 @@ public sealed record GrabConfig
     public required Fixed64 KnockbackGain { get; init; }
 
     [JsonIgnore] public int TotalFrames => StartupFrames + ActiveFrames + RecoveryFrames;
+}
+
+/// <summary>
+/// The timing challenge that decides whether a grapple choice succeeds. Zones are fractions of the
+/// bar: 0.25 is a quarter of it.
+/// </summary>
+public sealed record TimingConfig
+{
+    /// <summary>Frames the point takes to cross the bar once. Lower is faster and harder.</summary>
+    public required int SweepFrames { get; init; }
+    /// <summary>How many times it crosses before the attempt fails by itself.</summary>
+    public required int Sweeps { get; init; }
+    /// <summary>How long the stopped point is shown before the result happens.</summary>
+    public required int StopFrames { get; init; }
+
+    /// <summary>Zone for each choice against an opponent with no knockback. Negative means they need some first.</summary>
+    public required Fixed64 PushZone { get; init; }
+    public required Fixed64 SwapZone { get; init; }
+    public required Fixed64 PinZone { get; init; }
+    /// <summary>How much each pixel of the opponent's knockback adds to the zone.</summary>
+    public required Fixed64 ZonePerKnockback { get; init; }
+    /// <summary>The widest the zone can get.</summary>
+    public required Fixed64 MaxZone { get; init; }
+
+    [JsonIgnore] public int TotalFrames => SweepFrames * Sweeps;
 }
 
 public sealed record RoundConfig

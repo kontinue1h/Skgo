@@ -54,6 +54,18 @@
     "pushDistance": 60,
     "knockbackGain": 20
   },
+  "timing": {
+    // Grapple timing challenge: stop the point inside the zone.
+    "sweepFrames": 40, // time to cross the bar once; lower is harder
+    "sweeps": 2,       // crossings before it fails by itself
+    "stopFrames": 40,  // how long the stopped point is shown
+    // Zone widths, as fractions of the bar, against an opponent with no knockback.
+    "pushZone": 0.35,
+    "swapZone": 0.2,
+    "pinZone": -0.15,  // below 0: impossible until they have built up some knockback
+    "zonePerKnockback": 0.003,
+    "maxZone": 0.7
+  },
   "round": {
     "startDistance": 200, // between the characters' centres
     "endPauseFrames": 60  // freeze after a round ends

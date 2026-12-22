@@ -1,4 +1,5 @@
 using System;
+using FixedMathSharp;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 
@@ -44,6 +45,28 @@ public sealed class DebugRenderer
     }
 
     /// <summary>
+    /// The timing challenge: a bar with the zone in green and the point in white. Once stopped,
+    /// the point turns yellow for a success or red for a failure.
+    /// </summary>
+    public void DrawTimingBar(SpriteBatch spriteBatch, GameConfig config, in GameState state, in Character grappler, Rectangle bar)
+    {
+        var zone = GrappleTiming.Zone(config, state);
+        Fixed64 point = GrappleTiming.Point(config.Timing, grappler);
+        Color pointColor = !GrappleTiming.IsStopped(grappler) ? Color.White
+            : GrappleTiming.IsInZone(point, zone) ? Color.Yellow : Color.Red;
+
+        var border = bar;
+        border.Inflate(3, 3);
+        spriteBatch.Draw(_pixel, border, Color.White);
+        spriteBatch.Draw(_pixel, bar, Color.Black);
+        int zoneStart = (int)MathF.Round((float)zone.Start * bar.Width);
+        int zoneEnd = (int)MathF.Round((float)(zone.Start + zone.Width) * bar.Width);
+        spriteBatch.Draw(_pixel, new Rectangle(bar.X + zoneStart, bar.Y, zoneEnd - zoneStart, bar.Height), Color.Green);
+        int x = bar.X + (int)MathF.Round((float)point * bar.Width);
+        spriteBatch.Draw(_pixel, new Rectangle(x - 2, bar.Y - 8, 5, bar.Height + 16), pointColor);
+    }
+
+    /// <summary>
     /// Sideways offset in pixels that shakes a character. It fades out over hitstun and guard
     /// stun, and stays steady through a grapple. Drawing only: worked out from the state, and
     /// never fed back into it.
@@ -54,7 +77,7 @@ public sealed class DebugRenderer
         {
             CharacterState.Hitstun => TremorPixels * Remaining(character, config.Attack.HitstunFrames),
             CharacterState.GuardStun => TremorPixels * Remaining(character, config.Guard.StunFrames),
-            CharacterState.Grappling or CharacterState.Grappled => GrappleTremorPixels,
+            CharacterState.Grappling or CharacterState.GrappleTiming or CharacterState.Grappled => GrappleTremorPixels,
             _ => 0f,
         };
         int side = character.StateFrame / TremorFramesPerSide % 2 == 0 ? 1 : -1;

@@ -13,6 +13,9 @@ public sealed class SimpleAi
     /// <summary>How long an opponent must have charged before the AI notices, so it isn't superhuman.</summary>
     private const int ReactionFrames = 12;
 
+    /// <summary>The most frames the AI can be off by in the timing challenge.</summary>
+    private const int TimingError = 7;
+
     private uint _random;
 
     // The current plan: buttons to hold, for how many more frames. Every plan ends with one
@@ -35,6 +38,8 @@ public sealed class SimpleAi
             return Buttons.None;
         }
 
+        if (self.State == CharacterState.GrappleTiming)
+            return NextTimingInput(config, state, self);
         if (self.State is CharacterState.Grappling or CharacterState.Grappled)
             return NextGrappleInput(config, self);
 
@@ -69,10 +74,30 @@ public sealed class SimpleAi
 
         if (self.StateFrame == 0)
         {
-            // Mostly pushes. A pin always works until difficulty exists, so it is kept rare.
             int roll = Range(1, 100);
-            Buttons choice = roll <= 60 ? Buttons.Toward : roll <= 90 ? Buttons.Away : Buttons.Grab;
+            Buttons choice = roll <= 50 ? Buttons.Toward : roll <= 75 ? Buttons.Away : Buttons.Grab;
             Plan(choice, Math.Min(Range(10, 40), config.Grab.GrappleFrames - 1));
+        }
+        if (_framesLeft <= 0) return _hold;
+        _framesLeft--;
+        return Buttons.None;
+    }
+
+    /// <summary>Aims for the middle of the zone, but presses up to a few frames early or late.</summary>
+    private Buttons NextTimingInput(GameConfig config, in GameState state, in Character self)
+    {
+        if (self.StateFrame == 0)
+        {
+            (Fixed64 start, Fixed64 width) = GrappleTiming.Zone(config, state);
+            Fixed64 middle = start + width / (Fixed64)2;
+            int best = 1;
+            for (int frame = 1; frame <= config.Timing.SweepFrames; frame++)
+            {
+                if (FixedMath.Abs(GrappleTiming.PointAt(config.Timing, frame) - middle)
+                    < FixedMath.Abs(GrappleTiming.PointAt(config.Timing, best) - middle)) best = frame;
+            }
+            // A press made now takes effect on the next frame.
+            Plan(Buttons.Attack, Math.Max(0, best + Range(-TimingError, TimingError) - 1));
         }
         if (_framesLeft <= 0) return _hold;
         _framesLeft--;
