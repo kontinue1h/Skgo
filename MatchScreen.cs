@@ -18,9 +18,14 @@ public enum GameMode
 /// <summary>Plays a match in one of the modes and draws it.</summary>
 public sealed class MatchScreen(ScreenAssets assets, GameConfig config, GameMode mode) : IScreen
 {
+    /// <summary>Tells P2 apart from P1, who uses the same sprite.</summary>
+    private static readonly Color P2Tint = new(110, 150, 255);
+
     private readonly Match _match = new(config, OptionsFor(mode));
     private readonly MenuList _endList = new("Rematch", "Menu");
     private readonly DebugRenderer _debug = new(assets.Pixel);
+    private readonly AnimationController _p1Animation = new(assets.Puppet, assets.Pixel);
+    private readonly AnimationController _p2Animation = new(assets.Puppet, assets.Pixel);
     private readonly Camera _camera = new(assets.SpriteBatch.GraphicsDevice);
     /// <summary>What went wrong with the last reload, or null.</summary>
     private string _settingsError;
@@ -63,6 +68,7 @@ public sealed class MatchScreen(ScreenAssets assets, GameConfig config, GameMode
         if (input.IsPressed(Keys.F1)) _match.SwapSides();
         if (input.IsDown(Keys.F2)) _match.AddKnockback(p1: 1, p2: 0);
         if (input.IsDown(Keys.F3)) _match.AddKnockback(p1: 0, p2: 1);
+        if (input.IsPressed(Keys.F4)) _p1Animation.TestPivots = _p2Animation.TestPivots = !_p1Animation.TestPivots;
     }
 
     /// <summary>Restarts the match with the file's current values, or keeps playing if it has a mistake.</summary>
@@ -194,9 +200,13 @@ public sealed class MatchScreen(ScreenAssets assets, GameConfig config, GameMode
         _debug.DrawReach(SpriteBatch, _match.State.P2, _match.State.P1, _match.Config);
         SpriteBatch.DrawString(Font, $"{_match.State.P1.State}", (Vector2)_match.State.P1.Position, Color.White);
         SpriteBatch.DrawString(Font, $"{_match.State.P2.State}", (Vector2)_match.State.P2.Position, Color.White);
-        SpriteBatch.End();
-        SpriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, Matrix.CreateTranslation(1,1,1));
+        // Last, so the sprites are over the debug shapes.
         bool p1OnLeft = Simulation.IsP1OnLeft(_match.State.P1, _match.State.P2);
+        _p1Animation.Draw(SpriteBatch, _match.State.P1, _match.Config, _match.State.Frame, isOnLeft: p1OnLeft, Color.White);
+        _p2Animation.Draw(SpriteBatch, _match.State.P2, _match.Config, _match.State.Frame, isOnLeft: !p1OnLeft, P2Tint);
+        SpriteBatch.End();
+
+        SpriteBatch.Begin(SpriteSortMode.Deferred, null, SamplerState.PointClamp, null, null, null, Matrix.CreateTranslation(1,1,1));
         SpriteBatch.DrawString(Font, CharacterText("P1", p1OnLeft, _match.State.P1, _match.Config.Weight.P1), new Vector2(5,25), Color.White);
         SpriteBatch.DrawString(Font, CharacterText(_match.P2IsAi ? "P2 (AI)" : "P2", !p1OnLeft, _match.State.P2, _match.Config.Weight.P2), new Vector2(5,45), Color.White);
         if (_match.Config.Round.WinsNeeded > 0) DrawWins();

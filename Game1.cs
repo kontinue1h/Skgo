@@ -35,6 +35,7 @@ public class Game1 : Game
             new SpriteBatch(GraphicsDevice),
             Content.Load<SpriteFont>("Font"),
             Content.Load<Texture2D>("pixel"),
+            new Puppet(Content),
             SettingsFile.FindPath(AppContext.BaseDirectory));
         _screen = new MenuScreen(_assets);
     }

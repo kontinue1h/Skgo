@@ -50,6 +50,7 @@ The other player braces for push, swap or pin with the same keys.
 | Switch P2 between keyboard and AI | Tab |
 | Debug: swap the players' sides | F1 |
 | Debug: raise P1's / P2's knockback value | hold F2 / F3 |
+| Debug: swing every sprite part around its pivot | F4 |
 
 ## Modes
 
@@ -388,6 +389,8 @@ Add it to the matching record in `GameConfig.cs`, to `Validate` if it has a vali
 | `Screens.cs` | `IScreen`, which every screen implements, and the input and assets they are given |
 | `Menu/` | `MenuScreen` (the main menu) and `MenuList` (the list of choices that menus use) |
 | `MatchScreen.cs` | Plays a `Match` in one of the modes, and draws it with its on-screen text |
+| `AnimationController.cs` | Chooses each character's pose from the state, and draws them over the debug shapes |
+| `Puppet.cs` | A character made of separate images: the parts, their pivots and drawing order |
 | `DebugRenderer.cs` | Draws the arena and characters as rectangles |
 | `Camera.cs` | Fixed view that zooms to fit the arena |
 | `Content/` | Font and texture sources, built through `Content/Content.mgcb` |

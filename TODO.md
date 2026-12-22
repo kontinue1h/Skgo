@@ -15,7 +15,10 @@ game state.
 ### Groundwork
 - [ ] Move character drawing out of `MatchScreen` behind one call, so rectangles and sprites can be swapped
 - [ ] Add a key to show the debug rectangles over the sprites, for checking reach and position
-- [ ] Decide the list of parts, their draw order, and which part each one is attached to
+- [x] Decide the list of parts, their draw order, and which part each one is attached to. Head, torso,
+      and arms and legs in one piece: most poses will need limbs redrawn at a new angle anyway, so
+      elbows and knees aren't worth it
+- [ ] Let a pose swap a part's image for a redrawn one, with its own pivot
 - [ ] Decide the art scale: sprite pixels compared with `character.width` and `character.height`
 
 ### Data
@@ -27,17 +30,17 @@ game state.
 
 ### Controller
 - [ ] Choose the clip from `CharacterState`, and the pose from `StateFrame`
-- [ ] Fit clips to the lengths in the settings, so tuning attack startup doesn't break the animation
-- [ ] Hold the wind-up pose while an attack charges, using `AttackCharge`
-- [ ] Mirror the whole character by which side it is on
-- [ ] Blend briefly between clips. This needs memory of the last pose, so keep it in the drawing code only
+- [x] Fit clips to the lengths in the settings, so tuning attack startup doesn't break the animation
+- [x] Hold the wind-up pose while an attack charges, using `AttackCharge`
+- [x] Mirror the whole character by which side it is on
+- [x] Blend briefly between clips. This needs memory of the last pose, so keep it in the drawing code only
 - [ ] Let parts act separately, such as legs walking while the body is hit
 
 ### Clips
 - [ ] Idle, walk toward and away
 - [ ] Dash toward and away, with recovery
-- [ ] Attack: startup, charge, active, recovery
-- [ ] Guard and guard stun
+- [x] Attack: startup, charge, active, recovery
+- [x] Guard and guard stun
 - [ ] Hitstun
 - [ ] Grab: startup, active, miss
 - [ ] Grapple, for both characters: holding, held, timing challenge, push and follow, swap, pin, break

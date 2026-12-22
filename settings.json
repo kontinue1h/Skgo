@@ -4,7 +4,7 @@
     "width": 550
   },
   "character": {
-    "width": 125,
+    "width": 80,
     "height": 150,
     "walkSpeed": 1.5 
   },

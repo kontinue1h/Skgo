@@ -19,7 +19,7 @@ public interface IScreen
 }
 
 /// <summary>What every screen needs, loaded once.</summary>
-public sealed record ScreenAssets(SpriteBatch SpriteBatch, SpriteFont Font, Texture2D Pixel, string SettingsPath)
+public sealed record ScreenAssets(SpriteBatch SpriteBatch, SpriteFont Font, Texture2D Pixel, Puppet Puppet, string SettingsPath)
 {
     public Viewport Viewport => SpriteBatch.GraphicsDevice.Viewport;
 
